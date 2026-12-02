@@ -27,11 +27,12 @@ export const especificacionOpenApi = {
   openapi: '3.0.3',
   info: {
     title: 'RutaPack API',
-    version: '0.3.0',
+    version: '1.0.0',
     description:
       'Gestión de encomiendas con rastreo. Inicie sesión en /api/auth/login, copie el token y ' +
       'péguelo en "Authorize". Usuarios demo: counter.aya, almacen.aya, counter.lim, almacen.lim, admin ' +
-      '(contraseña: rutapack123).',
+      '(contraseña: rutapack123). Cada respuesta incluye la cabecera X-Correlation-Id para ' +
+      'rastrear la petición en los logs; puede enviar la suya (8 a 64 letras, dígitos o guiones).',
   },
   servers: [{ url: '/' }],
   tags: [
@@ -64,8 +65,15 @@ export const especificacionOpenApi = {
   paths: {
     '/health': {
       get: {
-        summary: 'Estado del servicio y de los circuitos de los servicios externos',
-        responses: { '200': { description: 'estado: ok | degradado, con el estado de cada circuito' } },
+        summary: 'Estado del servicio y de sus dependencias',
+        responses: {
+          '200': {
+            description:
+              'estado: ok | degradado. Incluye los circuitos de DNI y SMS, la base de datos ' +
+              '(EN_MEMORIA | DISPONIBLE) y la mensajería (EN_PROCESO | CONECTADA | DESCONECTADA)',
+          },
+          '503': { description: 'estado: caido — la base de datos no responde' },
+        },
       },
     },
     '/api/auth/login': {
@@ -196,7 +204,7 @@ export const especificacionOpenApi = {
         responses: {
           '201': { description: 'Movimiento registrado' },
           '404': respuestaError('Envío no encontrado'),
-          '409': respuestaError('Transición de estado no permitida'),
+          '409': respuestaError('Transición no permitida, o el envío fue modificado a la vez por otro usuario'),
         },
       },
     },
@@ -225,7 +233,7 @@ export const especificacionOpenApi = {
         },
         responses: {
           '200': { description: 'Entregado: registra quién recibió, fecha y hora' },
-          '409': respuestaError('El envío aún no está disponible'),
+          '409': respuestaError('El envío aún no está disponible, o fue modificado a la vez por otro usuario'),
           '422': respuestaError('Clave incorrecta, persona no autorizada o pago incompleto'),
         },
       },

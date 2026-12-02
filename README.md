@@ -384,6 +384,11 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 - **Memento**: `Envio.instantanea()` / `Envio.desdeInstantanea()` para persistir el agregado sin acoplar el dominio a la base de datos
 - **Máquina de estados** con tabla de transiciones en `EstadoEnvio`
 
+## Versiones
+
+Ver [CHANGELOG.md](CHANGELOG.md). Cada sprint cierra con una versión en **Releases**:
+`v0.2.0` (Sprint 2) y `v1.0.0` (Sprint 3).
+
 ## Backlog del Sprint 1
 
 | # | Historia | Estado |
