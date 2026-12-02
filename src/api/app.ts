@@ -33,7 +33,11 @@ export function crearApp(deps: Dependencias, opciones: OpcionesRutas): Express {
       res.status(503).json({ estado: 'caido', dependencias });
       return;
     }
-    const degradado = dependencias.servicioDni !== 'CERRADO' || dependencias.servicioSms !== 'CERRADO';
+    // Con RabbitMQ desconectado los eventos esperan en memoria: degradado, no caído.
+    const degradado =
+      dependencias.servicioDni !== 'CERRADO' ||
+      dependencias.servicioSms !== 'CERRADO' ||
+      dependencias.mensajeria === 'DESCONECTADA';
     res.json({ estado: degradado ? 'degradado' : 'ok', dependencias });
   });
   app.use('/api', crearRutas(deps, { ...opciones, logger }));

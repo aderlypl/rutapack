@@ -12,8 +12,9 @@
     "typecheck": "tsc --noEmit",
     "demo": "tsx src/demo.ts",
     "dev": "tsx watch src/api/server.ts",
+    "dev:notificaciones": "tsx watch src/worker/notificaciones.ts",
     "start": "tsx src/api/server.ts",
-    "build": "esbuild src/api/server.ts --bundle --platform=node --target=node22 --format=esm --packages=external --sourcemap --outfile=dist/server.js",
+    "build": "esbuild src/api/server.ts src/worker/notificaciones.ts --bundle --platform=node --target=node22 --format=esm --packages=external --sourcemap --outdir=dist --entry-names=[name]",
     "start:prod": "node --enable-source-maps dist/server.js"
   },
   "engines": {

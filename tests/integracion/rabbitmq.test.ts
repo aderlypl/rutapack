@@ -15,7 +15,7 @@ import { NotificarPorSms } from '../../src/application/use-cases/NotificarPorSms
 import { PASSWORD_DEMO } from '../../src/infrastructure/memoria';
 import { ConsumidorRabbitMQ } from '../../src/infrastructure/mensajeria/ConsumidorRabbitMQ';
 import { PublicadorRabbitMQ } from '../../src/infrastructure/mensajeria/PublicadorRabbitMQ';
-import { TOPOLOGIA } from '../../src/infrastructure/mensajeria/topologia';
+import { declararTopologia, TOPOLOGIA } from '../../src/infrastructure/mensajeria/topologia';
 import { enSpan, iniciarTrazas } from '../../src/infrastructure/observabilidad/trazas';
 import { NotificadorEspia, RelojFalso } from '../helpers/fabricas';
 
@@ -24,7 +24,7 @@ const SECRETO = 'secreto-de-pruebas-con-mas-de-32-caracteres';
 let contenedor: StartedRabbitMQContainer;
 let url: string;
 let admin: amqplib.ChannelModel;
-let canalAdmin: amqplib.Channel;
+let canalAdmin: amqplib.ConfirmChannel;
 let cerrables: { cerrar(): Promise<void> }[] = [];
 const exportador = new InMemorySpanExporter();
 let trazas: NodeTracerProvider;
@@ -33,7 +33,8 @@ beforeAll(async () => {
   contenedor = await new RabbitMQContainer('rabbitmq:4-management-alpine').start();
   url = contenedor.getAmqpUrl();
   admin = await amqplib.connect(url);
-  canalAdmin = await admin.createChannel();
+  canalAdmin = await admin.createConfirmChannel();
+  await declararTopologia(canalAdmin);
   trazas = iniciarTrazas({ servicio: 'rutapack-pruebas', procesadores: [new SimpleSpanProcessor(exportador)] });
 }, 120_000);
 
@@ -45,9 +46,8 @@ afterAll(async () => {
 
 beforeEach(async () => {
   exportador.reset();
-  // Al crear el primer publicador se declaran las colas; desde ahí se vacían entre pruebas.
   for (const cola of [TOPOLOGIA.cola, TOPOLOGIA.colaFallidos]) {
-    await canalAdmin.purgeQueue(cola).catch(() => undefined);
+    await canalAdmin.purgeQueue(cola);
   }
 });
 

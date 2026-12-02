@@ -23,6 +23,7 @@ const deps = await crearDependencias({
   servicioSms: config.servicioSms,
   logger,
   pool,
+  rabbitmqUrl: config.rabbitmqUrl,
 });
 
 const servidor = crearApp(deps, { ...config, logger }).listen(config.puerto, () => {
@@ -33,6 +34,7 @@ const servidor = crearApp(deps, { ...config, logger }).listen(config.puerto, () 
       docs: `http://localhost:${config.puerto}/docs`,
       usuariosDemo: 'counter.aya, almacen.aya, counter.lim, almacen.lim, admin (contraseña en el README)',
       persistencia: pool ? 'PostgreSQL' : 'memoria',
+      mensajeria: config.rabbitmqUrl ? 'RabbitMQ' : 'en proceso',
       trazas: config.otlpEndpoint ?? 'sin exportar',
       fallaDni: `${servicioDni.probabilidadFalla * 100}%`,
       fallaSms: `${servicioSms.probabilidadFalla * 100}%`,
@@ -46,7 +48,7 @@ const servidor = crearApp(deps, { ...config, logger }).listen(config.puerto, () 
 function apagar(senal: string): void {
   logger.info({ senal }, 'apagando RutaPack API');
   servidor.close(() => {
-    void Promise.allSettled([pool?.end(), trazas.shutdown()]).finally(() => process.exit(0));
+    void Promise.allSettled([deps.cerrar(), pool?.end(), trazas.shutdown()]).finally(() => process.exit(0));
   });
 }
 process.once('SIGTERM', apagar);
