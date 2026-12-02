@@ -1,7 +1,8 @@
 # Levantar todo:   docker compose up --build
 #   API:           http://localhost:3000/docs
 #   Trazas:        http://localhost:16686  (Jaeger, servicio "rutapack-api")
-# Detener:         docker compose down
+# Detener:         docker compose down        (los datos se conservan en el volumen)
+# Borrar datos:    docker compose down -v
 #
 # Variables opcionales en un archivo .env junto a este archivo (ver .env.example).
 
@@ -15,13 +16,34 @@ services:
     environment:
       NODE_ENV: production
       JWT_SECRET: ${JWT_SECRET:-secreto-de-demostracion-cambiar-en-produccion-123}
+      DATABASE_URL: postgres://rutapack:${POSTGRES_PASSWORD:-rutapack-demo}@postgres:5432/rutapack
       RASTREO_LIMITE_POR_MINUTO: ${RASTREO_LIMITE_POR_MINUTO:-30}
       FALLA_DNI_PORCENTAJE: ${FALLA_DNI_PORCENTAJE:-0}
       FALLA_SMS_PORCENTAJE: ${FALLA_SMS_PORCENTAJE:-0}
       LOG_LEVEL: ${LOG_LEVEL:-info}
       OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
     depends_on:
-      - jaeger
+      postgres:
+        condition: service_healthy # la API arranca cuando la base de datos acepta conexiones
+      jaeger:
+        condition: service_started
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: rutapack-postgres
+    environment:
+      POSTGRES_DB: rutapack
+      POSTGRES_USER: rutapack
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rutapack-demo}
+    # Sin puerto publicado: solo la API la usa, dentro de la red de Docker.
+    volumes:
+      - datos-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rutapack -d rutapack"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
     restart: unless-stopped
 
   # Recibe las trazas de OpenTelemetry (OTLP/HTTP en 4318) y las muestra en su interfaz web.
@@ -31,3 +53,6 @@ services:
     ports:
       - "16686:16686"
     restart: unless-stopped
+
+volumes:
+  datos-postgres:

@@ -5,7 +5,7 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { crearApp } from '../../src/api/app';
-import { crearDependenciasEnMemoria, type Dependencias, type OpcionesDependencias } from '../../src/api/dependencias';
+import { crearDependencias, type Dependencias, type OpcionesDependencias } from '../../src/api/dependencias';
 import type { ConsultarRastreo } from '../../src/application/use-cases/ConsultarRastreo';
 import { crearLogger } from '../../src/infrastructure/observabilidad/logger';
 import { iniciarTrazas } from '../../src/infrastructure/observabilidad/trazas';
@@ -50,7 +50,7 @@ async function crearAppObservada(
     },
   });
   const logger = crearLogger({ nivel: 'info' }, destino);
-  const deps = await crearDependenciasEnMemoria({
+  const deps = await crearDependencias({
     jwtSecreto: SECRETO,
     reloj: new RelojFalso(),
     logger,

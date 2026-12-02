@@ -16,3 +16,6 @@ export class NoAutorizadoError extends ErrorAplicacion {}
 
 /** Autenticado, pero sin permiso para la operación (HTTP 403). */
 export class AccesoDenegadoError extends ErrorAplicacion {}
+
+/** La operación choca con un cambio hecho por otro usuario al mismo tiempo (HTTP 409). */
+export class ConflictoError extends ErrorAplicacion {}

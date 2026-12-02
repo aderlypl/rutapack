@@ -25,9 +25,14 @@ export function crearApp(deps: Dependencias, opciones: OpcionesRutas): Express {
   app.use(helmet());
   app.use(express.json({ limit: '50kb' }));
 
-  // El servicio sigue "ok" aunque un externo falle: gracias al fallback opera degradado.
-  app.get('/health', (_req, res) => {
-    const dependencias = deps.estadoDependencias();
+  // Sigue "ok" aunque un servicio externo falle (opera degradado gracias al fallback);
+  // sin base de datos no puede trabajar: responde 503 para que Docker lo marque no saludable.
+  app.get('/health', async (_req, res) => {
+    const dependencias = await deps.estadoDependencias();
+    if (dependencias.baseDatos === 'NO_DISPONIBLE') {
+      res.status(503).json({ estado: 'caido', dependencias });
+      return;
+    }
     const degradado = dependencias.servicioDni !== 'CERRADO' || dependencias.servicioSms !== 'CERRADO';
     res.json({ estado: degradado ? 'degradado' : 'ok', dependencias });
   });

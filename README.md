@@ -14,9 +14,10 @@ recojo/entrega validando identidad y clave, y rastreo público por código.
 | Comando | Qué hace |
 |---|---|
 | `npm install` | Instala dependencias |
-| `npm test` | Corre las pruebas unitarias (Vitest) |
+| `npm test` | Corre las pruebas unitarias y de API (Vitest) |
+| `npm run test:integracion` | Pruebas de integración con PostgreSQL real (Testcontainers; requiere Docker) |
 | `npm run test:watch` | Pruebas en modo observador (para el ciclo TDD) |
-| `npm run test:coverage` | Pruebas con reporte de cobertura (`coverage/index.html`) |
+| `npm run test:coverage` | Todas las pruebas, incluida integración, con reporte de cobertura (`coverage/index.html`) |
 | `npm run typecheck` | Verifica tipos con TypeScript |
 | `npm run demo` | Ejecuta por consola el flujo completo: registro → movimientos → recojo → rastreo |
 | `npm run dev` | Levanta la API en `http://localhost:3000` con recarga automática |
@@ -48,6 +49,7 @@ ADMIN tiene acceso a todas las operaciones.
 |---|---|---|
 | `PORT` | `3000` | Puerto HTTP |
 | `JWT_SECRET` | Secreto de desarrollo | **Obligatorio en producción** (mín. 32 caracteres) |
+| `DATABASE_URL` | (vacío) | PostgreSQL, p. ej. `postgres://usuario:clave@localhost:5432/rutapack`. Vacío: datos en memoria |
 | `RASTREO_LIMITE_POR_MINUTO` | `30` | Límite de consultas públicas por IP |
 | `FALLA_DNI_PORCENTAJE` | `0` | Simula fallas del servicio de DNI (0–100) |
 | `FALLA_SMS_PORCENTAJE` | `0` | Simula fallas del proveedor de SMS (0–100) |
@@ -110,6 +112,26 @@ FALLA_DNI_PORCENTAJE=100 npm run dev
 | Regla de negocio incumplida (clave, persona, pago) | 422 |
 | Demasiadas consultas | 429 |
 
+## Persistencia en PostgreSQL
+
+Con `DATABASE_URL` los envíos se guardan en PostgreSQL (`src/infrastructure/postgres/`); sin ella,
+en memoria (útil para desarrollo y pruebas rápidas). **El dominio y los casos de uso no cambian**:
+solo se agregó otro adaptador del puerto `EnvioRepository`, elegido en la raíz de composición.
+
+| Pieza | Decisión |
+|---|---|
+| **Esquema** | `envios` (datos del envío y la entrega) + `eventos_rastreo` (historial, solo se agregan filas) + `correlativos` |
+| **Migraciones** | Versionadas en `migraciones.ts`, registradas en la tabla `migraciones`; se aplican al arrancar, cada una en su transacción y con un candado para que dos instancias no migren a la vez |
+| **Mapeo** | El agregado expone una **instantánea** de datos planos (patrón Memento). Al leer se reconstruye validando de nuevo los value objects y las transiciones: un registro corrupto no produce un envío inválido |
+| **Concurrencia optimista** | Si dos almaceneros mueven el mismo envío a la vez, la clave `(codigo, orden)` rechaza al segundo con **409** `CONFLICTO_CONCURRENCIA` en lugar de perder un movimiento |
+| **Códigos de rastreo** | Correlativo por agencia y año con un `UPSERT` atómico: no se repiten tras reiniciar ni con peticiones simultáneas |
+| **Dinero** | En céntimos (`integer`), nunca en coma flotante |
+| **Salud** | `GET /health` incluye `baseDatos`; si la base cae responde **503** y Docker marca el contenedor como no saludable |
+
+**Pruebas de integración** (`tests/integracion/`): [Testcontainers](https://testcontainers.com) levanta un
+PostgreSQL 17 real y desechable en Docker. Verifican migraciones, guardado y lectura completos,
+concurrencia, correlativos simultáneos y que un envío **sigue existiendo tras reiniciar la API**.
+
 ## Observabilidad
 
 Tres señales para diagnosticar una falla sin entrar al servidor (`src/infrastructure/observabilidad/`):
@@ -145,8 +167,9 @@ peticiones en Swagger y abra `http://localhost:16686` → servicio `rutapack-api
 Requiere [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 ```bash
-docker compose up --build      # API en http://localhost:3000 y Jaeger en http://localhost:16686
-docker compose down            # detiene y elimina los contenedores
+docker compose up --build      # API (3000), PostgreSQL y Jaeger (16686)
+docker compose down            # detiene los contenedores; los datos quedan en el volumen
+docker compose down -v         # además borra la base de datos
 ```
 
 El `Dockerfile` es **multi-stage**:
@@ -200,6 +223,7 @@ src/
     resiliencia/          Decoradores con Retry, Circuit Breaker, Timeout y Fallback
     externos/             Servicios de DNI y SMS simulados
     observabilidad/       Logger JSON (pino), contexto de correlación y trazas (OpenTelemetry)
+    postgres/             Repositorio de envíos, correlativos y migraciones (PostgreSQL)
   api/                    Capa de presentación (Express)
     app.ts                Middleware, rutas, Swagger y manejo de errores
     rutas.ts              Controladores delgados (validan y delegan en casos de uso)
@@ -213,6 +237,7 @@ tests/
   unit/application/       Pruebas de casos de uso con dobles de prueba
   unit/infrastructure/    Pruebas de JWT, contraseñas, resiliencia y observabilidad
   api/                    Pruebas HTTP de extremo a extremo con Supertest
+  integracion/            PostgreSQL real con Testcontainers
   helpers/                Fábricas de datos y RelojFalso
 ```
 
@@ -250,7 +275,8 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 - **Decorator**: `TarifaExpress` envuelve otra estrategia y le agrega el recargo
 - **Factory**: `crearEstrategiaTarifa(servicio)`
 - **Decorator (resiliencia)**: `ConsultaDniResiliente` y `NotificadorResiliente` envuelven a los adaptadores reales
-- **Repository + Ports & Adapters**: `EnvioRepository` / `EnvioRepositoryEnMemoria`
+- **Repository + Ports & Adapters**: `EnvioRepository` con dos adaptadores, `EnvioRepositoryEnMemoria` y `EnvioRepositoryPostgres`
+- **Memento**: `Envio.instantanea()` / `Envio.desdeInstantanea()` para persistir el agregado sin acoplar el dominio a la base de datos
 - **Máquina de estados** con tabla de transiciones en `EstadoEnvio`
 
 ## Backlog del Sprint 1
@@ -278,6 +304,6 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 |---|---|---|
 | 10 | CI/CD y contenedores: Dockerfile multi-stage, Docker Compose, GitHub Actions, SAST, DORA | ✅ `Dockerfile`, `.github/workflows/` |
 | 11 | Observabilidad: logs estructurados, ID de correlación y trazas con OpenTelemetry | ✅ `src/infrastructure/observabilidad/` |
-| 12 | Persistencia en PostgreSQL y pruebas de integración con Testcontainers | Pendiente |
+| 12 | Persistencia en PostgreSQL y pruebas de integración con Testcontainers | ✅ `src/infrastructure/postgres/` |
 | 13 | Mensajería asíncrona con RabbitMQ para eventos de envío y notificaciones | Pendiente |
 | 14 | Pruebas de carga con k6 sobre el rastreo público | Pendiente |

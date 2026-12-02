@@ -1,6 +1,6 @@
 import type { ErrorRequestHandler, RequestHandler } from 'express';
 import { ZodError } from 'zod';
-import { AccesoDenegadoError, NoAutorizadoError, NotFoundError } from '../../application/errors';
+import { AccesoDenegadoError, ConflictoError, NoAutorizadoError, NotFoundError } from '../../application/errors';
 import { DomainError } from '../../domain/errors/DomainError';
 import type { Logger } from '../../infrastructure/observabilidad/logger';
 
@@ -55,6 +55,10 @@ export function crearManejadorErrores(logger: Logger): ErrorRequestHandler {
     }
     if (err instanceof NotFoundError) {
       res.status(404).json(responder(err.code, err.message));
+      return;
+    }
+    if (err instanceof ConflictoError) {
+      res.status(409).json(responder(err.code, err.message));
       return;
     }
     if (err instanceof DomainError) {

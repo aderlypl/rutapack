@@ -1,8 +1,9 @@
 /**
  * Raíz de composición: el único lugar que conoce las implementaciones concretas.
- * Cambiar a PostgreSQL o a servicios externos reales solo modifica este archivo.
+ * Con un pool de PostgreSQL los envíos se guardan en la base de datos; sin él, en memoria.
  */
-import type { Reloj, TokenService } from '../application/ports';
+import type { Pool } from 'pg';
+import type { EnvioRepository, GeneradorCodigoRastreo, Reloj, TokenService } from '../application/ports';
 import { ConsultarPersona } from '../application/use-cases/ConsultarPersona';
 import { ConsultarRastreo } from '../application/use-cases/ConsultarRastreo';
 import { EntregarEnvio } from '../application/use-cases/EntregarEnvio';
@@ -22,6 +23,8 @@ import {
   UsuarioRepositoryEnMemoria,
 } from '../infrastructure/memoria';
 import type { Logger } from '../infrastructure/observabilidad/logger';
+import { EnvioRepositoryPostgres } from '../infrastructure/postgres/EnvioRepositoryPostgres';
+import { GeneradorCodigoPostgres } from '../infrastructure/postgres/GeneradorCodigoPostgres';
 import { ConsultaDniResiliente, type RegistroAdvertencia } from '../infrastructure/resiliencia/ConsultaDniResiliente';
 import { NotificadorResiliente } from '../infrastructure/resiliencia/NotificadorResiliente';
 import {
@@ -30,10 +33,13 @@ import {
   type OpcionesResiliencia,
 } from '../infrastructure/resiliencia/Resiliencia';
 
+export type EstadoBaseDatos = 'EN_MEMORIA' | 'DISPONIBLE' | 'NO_DISPONIBLE';
+
 export interface EstadoDependencias {
   servicioDni: EstadoCircuito;
   servicioSms: EstadoCircuito;
   smsPendientes: number;
+  baseDatos: EstadoBaseDatos;
 }
 
 export interface Dependencias {
@@ -44,7 +50,7 @@ export interface Dependencias {
   registrarMovimiento: RegistrarMovimiento;
   entregarEnvio: EntregarEnvio;
   consultarRastreo: ConsultarRastreo;
-  estadoDependencias(): EstadoDependencias;
+  estadoDependencias(): Promise<EstadoDependencias>;
 }
 
 export interface OpcionesServicioSimulado {
@@ -54,6 +60,8 @@ export interface OpcionesServicioSimulado {
 
 export interface OpcionesDependencias {
   jwtSecreto: string;
+  /** Conexión a PostgreSQL (con las migraciones ya aplicadas). Sin ella, todo queda en memoria. */
+  pool?: Pool;
   reloj?: Reloj;
   servicioDni?: OpcionesServicioSimulado;
   servicioSms?: OpcionesServicioSimulado;
@@ -67,13 +75,15 @@ export interface OpcionesDependencias {
 
 const SIN_FALLAS: OpcionesServicioSimulado = { probabilidadFalla: 0, latenciaMs: 0 };
 
-export async function crearDependenciasEnMemoria(opciones: OpcionesDependencias): Promise<Dependencias> {
+export async function crearDependencias(opciones: OpcionesDependencias): Promise<Dependencias> {
   const reloj = opciones.reloj ?? new RelojSistema();
   const resiliencia = opciones.resiliencia ?? RESILIENCIA_POR_DEFECTO;
   const hasher = new ScryptPasswordHasher();
   const tokens = new JwtTokenService(opciones.jwtSecreto);
   const usuarios = new UsuarioRepositoryEnMemoria(await crearUsuariosDemo(hasher));
-  const envios = new EnvioRepositoryEnMemoria();
+  const { pool } = opciones;
+  const envios: EnvioRepository = pool ? new EnvioRepositoryPostgres(pool) : new EnvioRepositoryEnMemoria();
+  const codigos: GeneradorCodigoRastreo = pool ? new GeneradorCodigoPostgres(pool) : new GeneradorCodigoSecuencial();
   const { logger } = opciones;
   const advertir = opciones.advertir ?? (logger ? (mensaje: string) => logger.warn(mensaje) : undefined);
   const mostrarSms = opciones.mostrarSms ?? (logger ? (texto: string) => logger.info(texto) : undefined);
@@ -97,7 +107,7 @@ export async function crearDependenciasEnMemoria(opciones: OpcionesDependencias)
     registrarEnvio: new RegistrarEnvio(
       envios,
       new TarifarioEnMemoria(),
-      new GeneradorCodigoSecuencial(),
+      codigos,
       new GeneradorClaveAleatoria(),
       reloj,
       notificador,
@@ -105,10 +115,20 @@ export async function crearDependenciasEnMemoria(opciones: OpcionesDependencias)
     registrarMovimiento: new RegistrarMovimiento(envios, reloj, notificador),
     entregarEnvio: new EntregarEnvio(envios, reloj),
     consultarRastreo: new ConsultarRastreo(envios),
-    estadoDependencias: () => ({
+    estadoDependencias: async () => ({
       servicioDni: consultaDni.estadoCircuito(),
       servicioSms: notificador.estadoCircuito(),
       smsPendientes: notificador.pendientes.length,
+      baseDatos: pool ? await verificarBaseDatos(pool) : 'EN_MEMORIA',
     }),
   };
+}
+
+async function verificarBaseDatos(pool: Pool): Promise<EstadoBaseDatos> {
+  try {
+    await pool.query('SELECT 1');
+    return 'DISPONIBLE';
+  } catch {
+    return 'NO_DISPONIBLE';
+  }
 }
