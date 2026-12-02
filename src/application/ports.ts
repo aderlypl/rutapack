@@ -31,6 +31,26 @@ export interface Reloj {
   ahora(): Date;
 }
 
+// ---------- Servicios externos ----------
+
+/**
+ * Resultado de consultar un DNI en el servicio de identidad (RENIEC o equivalente).
+ * NO_DISPONIBLE no es un error: es la respuesta de respaldo (fallback) cuando el
+ * servicio externo falla, para que el counter ingrese el nombre manualmente.
+ */
+export type ResultadoConsultaDni =
+  | { estado: 'ENCONTRADO'; nombre: string }
+  | { estado: 'NO_ENCONTRADO' }
+  | { estado: 'NO_DISPONIBLE' };
+
+export interface ConsultaDni {
+  consultar(dni: string): Promise<ResultadoConsultaDni>;
+}
+
+export interface Notificador {
+  enviarSms(celular: string, mensaje: string): Promise<void>;
+}
+
 // ---------- Autenticación ----------
 
 /** Datos del usuario autenticado que viajan dentro del token. */
