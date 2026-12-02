@@ -27,7 +27,7 @@ export const especificacionOpenApi = {
   openapi: '3.0.3',
   info: {
     title: 'RutaPack API',
-    version: '0.2.0',
+    version: '0.3.0',
     description:
       'Gestión de encomiendas con rastreo. Inicie sesión en /api/auth/login, copie el token y ' +
       'péguelo en "Authorize". Usuarios demo: counter.aya, almacen.aya, counter.lim, almacen.lim, admin ' +
@@ -63,7 +63,10 @@ export const especificacionOpenApi = {
   },
   paths: {
     '/health': {
-      get: { summary: 'Estado del servicio', responses: { '200': { description: 'Servicio activo' } } },
+      get: {
+        summary: 'Estado del servicio y de los circuitos de los servicios externos',
+        responses: { '200': { description: 'estado: ok | degradado, con el estado de cada circuito' } },
+      },
     },
     '/api/auth/login': {
       post: {
@@ -88,6 +91,24 @@ export const especificacionOpenApi = {
           '200': { description: 'Token emitido (válido 8 horas)' },
           '400': respuestaError('Datos inválidos'),
           '401': respuestaError('Usuario o contraseña incorrectos'),
+        },
+      },
+    },
+    '/api/personas/{dni}': {
+      get: {
+        tags: ['Envíos'],
+        summary: 'Autocompletar nombre por DNI (COUNTER). Con Retry, Circuit Breaker, Timeout y Fallback.',
+        security: [{ bearer: [] }],
+        parameters: [{ name: 'dni', in: 'path', required: true, schema: { type: 'string', example: '71234567' } }],
+        responses: {
+          '200': {
+            description:
+              'encontrado=true con el nombre; o encontrado=false con servicioDisponible=false ' +
+              'si el servicio externo falla (ingresar el nombre manualmente)',
+          },
+          '400': respuestaError('DNI con formato inválido'),
+          '401': respuestaError('Sin token o token inválido'),
+          '403': respuestaError('Rol no permitido'),
         },
       },
     },

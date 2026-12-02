@@ -17,6 +17,9 @@ const CODIGOS_CONFLICTO = new Set([
   'FECHA_ANTERIOR',
 ]);
 
+/** Errores de formato en parámetros de la URL (400). */
+const CODIGOS_FORMATO = new Set(['CODIGO_INVALIDO', 'DNI_INVALIDO']);
+
 function responder(codigo: string, mensaje: string, detalles?: CuerpoError['error']['detalles']): CuerpoError {
   return { error: detalles ? { codigo, mensaje, detalles } : { codigo, mensaje } };
 }
@@ -52,7 +55,7 @@ export const manejarErrores: ErrorRequestHandler = (err: unknown, _req, res, _ne
     return;
   }
   if (err instanceof DomainError) {
-    const estado = err.code === 'CODIGO_INVALIDO' ? 400 : CODIGOS_CONFLICTO.has(err.code) ? 409 : 422;
+    const estado = CODIGOS_FORMATO.has(err.code) ? 400 : CODIGOS_CONFLICTO.has(err.code) ? 409 : 422;
     res.status(estado).json(responder(err.code, err.message));
     return;
   }

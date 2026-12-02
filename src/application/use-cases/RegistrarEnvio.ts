@@ -8,9 +8,11 @@ import type {
   EnvioRepository,
   GeneradorClaveRecojo,
   GeneradorCodigoRastreo,
+  Notificador,
   Reloj,
   TarifarioRepository,
 } from '../ports';
+import { notificarSinBloquear } from './notificar';
 
 export interface RegistrarEnvioComando {
   remitente: ContactoProps;
@@ -46,6 +48,7 @@ export class RegistrarEnvio {
     private readonly codigos: GeneradorCodigoRastreo,
     private readonly claves: GeneradorClaveRecojo,
     private readonly reloj: Reloj,
+    private readonly notificador: Notificador,
   ) {}
 
   async ejecutar(cmd: RegistrarEnvioComando): Promise<RegistrarEnvioResultado> {
@@ -82,6 +85,11 @@ export class RegistrarEnvio {
     });
 
     await this.envios.guardar(envio);
+    notificarSinBloquear(
+      this.notificador,
+      envio.destinatario.celular,
+      `RutaPack: tiene un envío ${envio.codigo.valor} desde ${envio.agenciaOrigen}. Rastréelo con ese código.`,
+    );
 
     return {
       codigo: envio.codigo.valor,
