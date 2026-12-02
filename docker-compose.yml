@@ -1,0 +1,19 @@
+# Levantar todo:   docker compose up --build
+# Detener:         docker compose down
+#
+# Variables opcionales en un archivo .env junto a este archivo (ver .env.example).
+
+services:
+  api:
+    build: .
+    image: rutapack-api:local
+    container_name: rutapack-api
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      JWT_SECRET: ${JWT_SECRET:-secreto-de-demostracion-cambiar-en-produccion-123}
+      RASTREO_LIMITE_POR_MINUTO: ${RASTREO_LIMITE_POR_MINUTO:-30}
+      FALLA_DNI_PORCENTAJE: ${FALLA_DNI_PORCENTAJE:-0}
+      FALLA_SMS_PORCENTAJE: ${FALLA_SMS_PORCENTAJE:-0}
+    restart: unless-stopped
