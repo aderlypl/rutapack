@@ -2,7 +2,7 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { crearApp } from '../../src/api/app';
-import { crearDependenciasEnMemoria, type OpcionesDependencias } from '../../src/api/dependencias';
+import { crearDependencias, type OpcionesDependencias } from '../../src/api/dependencias';
 import { PASSWORD_DEMO } from '../../src/infrastructure/memoria';
 import { RelojFalso } from '../helpers/fabricas';
 
@@ -24,7 +24,7 @@ async function crearAppDePrueba(
   opciones: Partial<OpcionesDependencias> = {},
 ): Promise<{ app: Express; reloj: RelojFalso }> {
   const reloj = new RelojFalso();
-  const deps = await crearDependenciasEnMemoria({
+  const deps = await crearDependencias({
     jwtSecreto: SECRETO,
     reloj,
     advertir: silencio,
@@ -71,7 +71,7 @@ describe('API REST', () => {
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
         estado: 'ok',
-        dependencias: { servicioDni: 'CERRADO', servicioSms: 'CERRADO', smsPendientes: 0 },
+        dependencias: { servicioDni: 'CERRADO', servicioSms: 'CERRADO', smsPendientes: 0, baseDatos: 'EN_MEMORIA' },
       });
     });
 
