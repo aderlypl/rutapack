@@ -15,7 +15,9 @@ recojo/entrega validando identidad y clave, y rastreo público por código.
 |---|---|
 | `npm install` | Instala dependencias |
 | `npm test` | Corre las pruebas unitarias y de API (Vitest) |
-| `npm run test:integracion` | Pruebas de integración con PostgreSQL real (Testcontainers; requiere Docker) |
+| `npm run test:integracion` | Pruebas de integración con PostgreSQL y RabbitMQ reales (Testcontainers; requiere Docker) |
+| `npm run carga:entorno` | Levanta todo con Docker, con el límite del rastreo desactivado para medir rendimiento |
+| `npm run carga` | Prueba de carga con k6 sobre el rastreo público (requiere el entorno anterior) |
 | `npm run test:watch` | Pruebas en modo observador (para el ciclo TDD) |
 | `npm run test:coverage` | Todas las pruebas, incluida integración, con reporte de cobertura (`coverage/index.html`) |
 | `npm run typecheck` | Verifica tipos con TypeScript |
@@ -230,6 +232,57 @@ La misma imagen trae dos programas: `dist/server.js` (API) y `dist/notificacione
 
 Configuración por variables de entorno: copie `.env.example` como `.env`.
 
+## Pruebas de carga con k6
+
+El script `pruebas-carga/rastreo.js` simula personas consultando el **rastreo público** (el endpoint
+sin login, el más expuesto). Antes de empezar registra 20 envíos reales en PostgreSQL, la mitad
+con movimientos, y luego consulta códigos al azar. k6 corre en Docker: no hay que instalarlo.
+
+```bash
+npm run carga:entorno                 # levanta todo (límite anti-scraping desactivado)
+npm run carga                         # perfil completo: hasta 100 usuarios simultáneos, ~3 min
+PERFIL=estres npm run carga           # sube de 50 a 1500 peticiones/s para encontrar el límite
+PERFIL=tasa TASA=800 npm run carga    # mantiene 800 peticiones/s durante 30 s
+```
+
+En PowerShell: `$env:PERFIL="estres"; npm run carga`.
+
+**Umbrales (criterios de aceptación):** p95 < 500 ms, p99 < 1 s, errores < 1 % y checks > 99 %.
+Si no se cumplen, k6 termina con error y el pipeline de CI falla. Los checks verifican además
+que la respuesta corresponda al envío consultado y que **no exponga el DNI**.
+
+**Por qué se desactiva el límite de peticiones:** k6 envía todo desde una sola IP; con el límite
+normal (30 consultas por minuto por IP, contra el scraping) casi todas recibirían 429 y se mediría
+el rate limiter, no el sistema. El ajuste vive en `pruebas-carga/docker-compose.carga.yml` y no
+afecta el despliegue normal.
+
+### Resultados (2 de diciembre de 2026)
+
+Entorno: laptop de desarrollo con Docker Desktop (WSL 2); API, PostgreSQL 17, RabbitMQ, Jaeger y
+k6 en la misma máquina. Una sola instancia de la API (un proceso de Node.js).
+
+| Prueba | Carga | Peticiones | p95 | p99 | Errores | Resultado |
+|---|---|---|---|---|---|---|
+| Perfil completo | 50 → 100 usuarios con pausas de ~1 s | 11 283 (62/s) | **4.1 ms** | 5.5 ms | 0 % | ✅ |
+| Tasa fija | 400 peticiones/s, 30 s | ~12 000 | 4.8 ms | | 0 % | ✅ |
+| Tasa fija | 600 peticiones/s, 30 s | ~18 000 | 6.8 ms | | 0 % | ✅ |
+| Tasa fija | 800 peticiones/s, 30 s | 24 043 | **36.8 ms** | | 0 % | ✅ |
+| Tasa fija | 1000 peticiones/s, 30 s | 27 470 (889/s reales) | 1.35 s | | 0 % | ❌ saturado |
+| Estrés | 50 → 1500 peticiones/s | 71 714 | 1.19 s | 1.39 s | 0 % | ❌ saturado |
+
+**Conclusiones**
+
+- El rastreo público cumple los umbrales con holgura: **p95 de 4 ms con 100 usuarios simultáneos**,
+  más de 100 veces por debajo del límite de 500 ms.
+- **Capacidad de una instancia: ~800 consultas por segundo** con p95 < 50 ms. El techo está en
+  ~890 peticiones/s: desde ahí las peticiones esperan en cola y la latencia sube a más de 1 s.
+- **No hubo ni un error** en ninguna prueba, ni siquiera saturado: el sistema se vuelve lento, pero
+  no falla.
+- El cuello de botella es la CPU del proceso de Node.js (un solo hilo); PostgreSQL apenas se usa.
+  Para escalar: varias instancias de la API detrás de un balanceador (con PostgreSQL y RabbitMQ
+  los envíos y eventos ya no viven en memoria) o caché de respuestas del rastreo.
+- Como referencia, 800 consultas/s equivalen a unos **69 millones de consultas al día**.
+
 ## Integración continua (GitHub Actions)
 
 | Workflow | Cuándo | Qué hace |
@@ -237,6 +290,7 @@ Configuración por variables de entorno: copie `.env.example` como `.env`.
 | `ci.yml` → **Typecheck y pruebas** | Cada push y PR a `main`/`develop` | `npm ci`, typecheck, pruebas con cobertura mínima del 80 % y reporte como artefacto |
 | `ci.yml` → **Auditoría de dependencias** | Cada push y PR | `npm audit` de dependencias de producción (falla con severidad alta o crítica) |
 | `ci.yml` → **Imagen Docker** | Si pasan las pruebas | Construye la imagen multi-stage, la levanta y verifica `/health` (prueba de humo). En `main` la publica en GitHub Container Registry |
+| `ci.yml` → **Prueba de carga (k6)** | Si pasan las pruebas | Levanta el sistema completo con Docker Compose y corre k6 (perfil corto); falla si p95 ≥ 500 ms o errores ≥ 1 % |
 | `codeql.yml` → **SAST** | Cada push y PR, y semanalmente | Análisis estático de seguridad con CodeQL (`security-extended`) |
 
 Los resultados se ven en la pestaña **Actions** del repositorio y los hallazgos de CodeQL en
@@ -357,4 +411,4 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 | 11 | Observabilidad: logs estructurados, ID de correlación y trazas con OpenTelemetry | ✅ `src/infrastructure/observabilidad/` |
 | 12 | Persistencia en PostgreSQL y pruebas de integración con Testcontainers | ✅ `src/infrastructure/postgres/` |
 | 13 | Mensajería asíncrona con RabbitMQ para eventos de envío y notificaciones | ✅ `src/infrastructure/mensajeria/` |
-| 14 | Pruebas de carga con k6 sobre el rastreo público | Pendiente |
+| 14 | Pruebas de carga con k6 sobre el rastreo público | ✅ `pruebas-carga/` (p95 = 4 ms con 100 usuarios) |
