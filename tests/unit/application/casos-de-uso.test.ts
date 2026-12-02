@@ -11,7 +11,7 @@ import {
   GeneradorCodigoSecuencial,
   TarifarioEnMemoria,
 } from '../../../src/infrastructure/memoria';
-import { RelojFalso } from '../../helpers/fabricas';
+import { NotificadorCaido, NotificadorEspia, RelojFalso } from '../../helpers/fabricas';
 
 const claveFija: GeneradorClaveRecojo = { generar: () => ClaveRecojo.crear('4821') };
 
@@ -34,12 +34,14 @@ describe('Casos de uso', () => {
   let mover: RegistrarMovimiento;
   let entregar: EntregarEnvio;
   let rastrear: ConsultarRastreo;
+  let sms: NotificadorEspia;
 
   beforeEach(() => {
     envios = new EnvioRepositoryEnMemoria();
     reloj = new RelojFalso();
-    registrar = new RegistrarEnvio(envios, new TarifarioEnMemoria(), new GeneradorCodigoSecuencial(), claveFija, reloj);
-    mover = new RegistrarMovimiento(envios, reloj);
+    sms = new NotificadorEspia();
+    registrar = new RegistrarEnvio(envios, new TarifarioEnMemoria(), new GeneradorCodigoSecuencial(), claveFija, reloj, sms);
+    mover = new RegistrarMovimiento(envios, reloj, sms);
     entregar = new EntregarEnvio(envios, reloj);
     rastrear = new ConsultarRastreo(envios);
   });
@@ -59,6 +61,27 @@ describe('Casos de uso', () => {
       await registrar.ejecutar(comandoBase);
       const segundo = await registrar.ejecutar(comandoBase);
       expect(segundo.codigo).toBe('AYA-2026-000002');
+    });
+
+    it('avisa por SMS al destinatario con el código, sin incluir la clave', async () => {
+      const { codigo } = await registrar.ejecutar(comandoBase);
+      expect(sms.enviados).toHaveLength(1);
+      expect(sms.enviados[0]).toMatchObject({ celular: '987654321' });
+      expect(sms.enviados[0]!.mensaje).toContain(codigo);
+      expect(sms.enviados[0]!.mensaje).not.toContain('4821');
+    });
+
+    it('registra el envío aunque el proveedor de SMS esté caído', async () => {
+      const conSmsCaido = new RegistrarEnvio(
+        envios,
+        new TarifarioEnMemoria(),
+        new GeneradorCodigoSecuencial(),
+        claveFija,
+        reloj,
+        new NotificadorCaido(),
+      );
+      const { codigo } = await conSmsCaido.ejecutar(comandoBase);
+      expect((await rastrear.ejecutar(codigo)).estado).toBe('REGISTRADO');
     });
 
     it('falla si no hay servicio en esa ruta y no guarda nada', async () => {
@@ -91,6 +114,24 @@ describe('Casos de uso', () => {
       expect(rastreo.destinatario).toBe('L. P. R.');
       expect(rastreo.eventos).toHaveLength(6);
       expect(rastreo.eventos.map((e) => e.fechaHora)).toEqual([...rastreo.eventos.map((e) => e.fechaHora)].sort());
+    });
+
+    it('avisa por SMS solo cuando el envío queda disponible para recojo', async () => {
+      const { codigo } = await registrar.ejecutar(comandoBase);
+      sms.enviados.length = 0;
+
+      for (const [estado, agencia] of [
+        [EstadoEnvio.EN_ALMACEN_ORIGEN, 'AYA'],
+        [EstadoEnvio.EN_TRANSITO, 'AYA'],
+        [EstadoEnvio.EN_ALMACEN_DESTINO, 'LIM'],
+      ] as const) {
+        await mover.ejecutar({ codigo, estado, agencia, responsable: 'operador' });
+      }
+      expect(sms.enviados).toHaveLength(0);
+
+      await mover.ejecutar({ codigo, estado: EstadoEnvio.DISPONIBLE_PARA_RECOJO, agencia: 'LIM', responsable: 'operador' });
+      expect(sms.enviados).toHaveLength(1);
+      expect(sms.enviados[0]!.mensaje).toMatch(/disponible en la agencia LIM/);
     });
 
     it('la consulta pública no expone DNI, celular ni clave', async () => {

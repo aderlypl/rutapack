@@ -1,4 +1,4 @@
-import type { Reloj } from '../../src/application/ports';
+import type { Notificador, Reloj } from '../../src/application/ports';
 import { Envio, type RegistrarEnvioProps } from '../../src/domain/envio/Envio';
 import { EstadoEnvio } from '../../src/domain/envio/EstadoEnvio';
 import { ClaveRecojo } from '../../src/domain/value-objects/ClaveRecojo';
@@ -56,6 +56,22 @@ export function llevarHastaDisponible(envio: Envio): Date {
     envio.registrarMovimiento({ estado, agencia, fechaHora: fecha, responsable: 'operador' });
   }
   return fecha;
+}
+
+/** Doble de prueba (spy): guarda los SMS en vez de enviarlos. */
+export class NotificadorEspia implements Notificador {
+  readonly enviados: { celular: string; mensaje: string }[] = [];
+
+  async enviarSms(celular: string, mensaje: string): Promise<void> {
+    this.enviados.push({ celular, mensaje });
+  }
+}
+
+/** Doble de prueba (stub): el proveedor de SMS siempre falla. */
+export class NotificadorCaido implements Notificador {
+  async enviarSms(): Promise<void> {
+    throw new Error('Proveedor de SMS caído');
+  }
 }
 
 export class RelojFalso implements Reloj {

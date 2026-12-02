@@ -5,7 +5,8 @@ export default defineConfig({
     include: ['tests/**/*.test.ts'],
     coverage: {
       provider: 'v8',
-      include: ['src/domain/**', 'src/application/**'],
+      include: ['src/domain/**', 'src/application/**', 'src/api/**', 'src/infrastructure/**'],
+      exclude: ['src/api/server.ts', 'src/demo.ts', '**/*.d.ts'],
       reporter: ['text', 'html'],
     },
   },
