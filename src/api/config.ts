@@ -13,6 +13,8 @@ export interface Config {
   nivelLog: LevelWithSilent;
   /** Colector OTLP/HTTP para las trazas (p. ej. http://jaeger:4318). Vacío: no se exportan. */
   otlpEndpoint: string | undefined;
+  /** Cadena de conexión a PostgreSQL. Vacía: los envíos se guardan en memoria. */
+  databaseUrl: string | undefined;
 }
 
 const NIVELES_LOG: readonly LevelWithSilent[] = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'];
@@ -55,5 +57,6 @@ export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
     },
     nivelLog: nivelLog(env['LOG_LEVEL']),
     otlpEndpoint: env['OTEL_EXPORTER_OTLP_ENDPOINT'] || undefined,
+    databaseUrl: env['DATABASE_URL'] || undefined,
   };
 }

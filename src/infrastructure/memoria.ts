@@ -1,6 +1,6 @@
 /**
- * Adaptadores en memoria para el Sprint 1 (sin base de datos).
- * En el Sprint 2-3 se reemplazan por PostgreSQL sin tocar dominio ni casos de uso.
+ * Adaptadores en memoria: se usan en pruebas y en desarrollo sin DATABASE_URL.
+ * Los envíos y correlativos tienen su versión PostgreSQL en infrastructure/postgres/.
  */
 import { randomInt } from 'node:crypto';
 import type {

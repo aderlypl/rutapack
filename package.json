@@ -5,7 +5,8 @@
   "description": "Sistema de gestión de encomiendas con rastreo - Proyecto Final IS-388",
   "type": "module",
   "scripts": {
-    "test": "vitest run",
+    "test": "vitest run --exclude \"tests/integracion/**\"",
+    "test:integracion": "vitest run tests/integracion",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
