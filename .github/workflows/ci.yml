@@ -93,3 +93,26 @@ jobs:
           docker tag rutapack-api:${{ github.sha }} $IMAGEN:latest
           docker push $IMAGEN:${{ github.sha }}
           docker push $IMAGEN:latest
+
+  carga:
+    name: Prueba de carga (k6)
+    runs-on: ubuntu-latest
+    needs: calidad
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Levantar el sistema completo (API, notificaciones, PostgreSQL, RabbitMQ, Jaeger)
+        run: docker compose -f docker-compose.yml -f pruebas-carga/docker-compose.carga.yml up -d --build --wait
+
+      # Falla el pipeline si el rastreo no cumple p95 < 500 ms y errores < 1 %.
+      - name: Prueba de carga del rastreo público
+        run: |
+          docker run --rm -i --network rutapack_default -e BASE_URL=http://api:3000 -e PERFIL=ci grafana/k6:1.8.3 run - < pruebas-carga/rastreo.js
+
+      - name: Logs de los contenedores
+        if: failure()
+        run: docker compose logs --tail 100
+
+      - name: Apagar el sistema
+        if: always()
+        run: docker compose down -v
