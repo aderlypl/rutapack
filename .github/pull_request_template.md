@@ -16,6 +16,7 @@ Closes #<!-- número del issue -->
 - [ ] Pruebas unitarias nuevas escritas antes del código (TDD)
 - [ ] `npm test` pasa
 - [ ] `npm run typecheck` sin errores
+- [ ] CI de GitHub Actions en verde
 - [ ] El dominio no depende de `application/` ni `infrastructure/`
 - [ ] Sin `console.log` de depuración, código comentado ni `any`
 - [ ] README actualizado (si aplica)
