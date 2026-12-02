@@ -1,0 +1,4 @@
+# Finales de línea uniformes entre Windows, Linux y GitHub Actions
+* text=auto eol=lf
+*.png binary
+*.jpg binary
