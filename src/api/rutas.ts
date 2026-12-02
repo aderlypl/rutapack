@@ -3,12 +3,15 @@ import { rateLimit } from 'express-rate-limit';
 import { NoAutorizadoError } from '../application/errors';
 import type { SesionUsuario } from '../application/ports';
 import { Rol } from '../domain/usuario/Usuario';
+import { crearLogger, type Logger } from '../infrastructure/observabilidad/logger';
 import type { Dependencias } from './dependencias';
 import { esquemaEntrega, esquemaLogin, esquemaMovimiento, esquemaRegistrarEnvio } from './esquemas';
+import { recordarBaseRuta } from './middleware/observabilidad';
 import { autenticar, autorizar } from './middleware/seguridad';
 
 export interface OpcionesRutas {
   rastreoLimitePorMinuto: number;
+  logger?: Logger;
 }
 
 function sesionDe(req: Request): SesionUsuario {
@@ -30,6 +33,8 @@ function codigoDe(req: Request): string {
 export function crearRutas(deps: Dependencias, opciones: OpcionesRutas): Router {
   const router = Router();
   const soloAutenticados = autenticar(deps.tokens);
+  const logger = opciones.logger ?? crearLogger({ nivel: 'silent' });
+  router.use(recordarBaseRuta);
 
   router.post('/auth/login', async (req, res) => {
     const datos = esquemaLogin.parse(req.body);
@@ -52,6 +57,11 @@ export function crearRutas(deps: Dependencias, opciones: OpcionesRutas): Router 
       agenciaOrigen: sesion.agencia,
       responsable: sesion.usuario,
     });
+    // Evento de negocio: solo datos operativos, nunca DNI, celular ni clave de recojo.
+    logger.info(
+      { codigo: resultado.codigo, agenciaOrigen: sesion.agencia, agenciaDestino: datos.agenciaDestino },
+      'envío registrado',
+    );
     res.status(201).location(`/api/rastreo/${resultado.codigo}`).json(resultado);
   });
 
@@ -65,6 +75,7 @@ export function crearRutas(deps: Dependencias, opciones: OpcionesRutas): Router 
       agencia: sesion.agencia,
       responsable: sesion.usuario,
     });
+    logger.info({ codigo: resultado.codigo, estado: resultado.estado, agencia: sesion.agencia }, 'movimiento registrado');
     res.status(201).json(resultado);
   });
 
@@ -75,6 +86,7 @@ export function crearRutas(deps: Dependencias, opciones: OpcionesRutas): Router 
       codigo: codigoDe(req),
       agente: sesionDe(req).usuario,
     });
+    logger.info({ codigo: codigoDe(req) }, 'envío entregado');
     res.json(resultado);
   });
 

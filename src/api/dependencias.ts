@@ -21,6 +21,7 @@ import {
   TarifarioEnMemoria,
   UsuarioRepositoryEnMemoria,
 } from '../infrastructure/memoria';
+import type { Logger } from '../infrastructure/observabilidad/logger';
 import { ConsultaDniResiliente, type RegistroAdvertencia } from '../infrastructure/resiliencia/ConsultaDniResiliente';
 import { NotificadorResiliente } from '../infrastructure/resiliencia/NotificadorResiliente';
 import {
@@ -57,8 +58,10 @@ export interface OpcionesDependencias {
   servicioDni?: OpcionesServicioSimulado;
   servicioSms?: OpcionesServicioSimulado;
   resiliencia?: OpcionesResiliencia;
+  /** Si se indica, las advertencias de resiliencia y los SMS simulados van a este logger. */
+  logger?: Logger;
   advertir?: RegistroAdvertencia;
-  /** Dónde se "envían" los SMS simulados (por defecto, la consola). */
+  /** Dónde se "envían" los SMS simulados (por defecto, el logger o la consola). */
   mostrarSms?: (texto: string) => void;
 }
 
@@ -71,17 +74,20 @@ export async function crearDependenciasEnMemoria(opciones: OpcionesDependencias)
   const tokens = new JwtTokenService(opciones.jwtSecreto);
   const usuarios = new UsuarioRepositoryEnMemoria(await crearUsuariosDemo(hasher));
   const envios = new EnvioRepositoryEnMemoria();
+  const { logger } = opciones;
+  const advertir = opciones.advertir ?? (logger ? (mensaje: string) => logger.warn(mensaje) : undefined);
+  const mostrarSms = opciones.mostrarSms ?? (logger ? (texto: string) => logger.info(texto) : undefined);
 
   // Cada servicio externo va envuelto en su decorador resiliente.
   const consultaDni = new ConsultaDniResiliente(
     new ConsultaDniSimulada(opciones.servicioDni ?? SIN_FALLAS),
     resiliencia,
-    opciones.advertir,
+    advertir,
   );
   const notificador = new NotificadorResiliente(
-    new NotificadorSimulado(opciones.servicioSms ?? SIN_FALLAS, opciones.mostrarSms),
+    new NotificadorSimulado(opciones.servicioSms ?? SIN_FALLAS, mostrarSms),
     resiliencia,
-    opciones.advertir,
+    advertir,
   );
 
   return {

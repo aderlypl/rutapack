@@ -1,4 +1,5 @@
 import type { ConsultaDni, ResultadoConsultaDni } from '../../application/ports';
+import { enSpan } from '../observabilidad/trazas';
 import {
   crearPoliticaResiliente,
   type EstadoCircuito,
@@ -23,14 +24,20 @@ export class ConsultaDniResiliente implements ConsultaDni {
     this.resiliencia = crearPoliticaResiliente(opciones);
   }
 
-  async consultar(dni: string): Promise<ResultadoConsultaDni> {
-    try {
-      return await this.resiliencia.politica.execute(() => this.interno.consultar(dni));
-    } catch (error) {
-      // Fallback: el sistema sigue operando; el counter ingresa el nombre a mano.
-      this.advertir(`[DNI] Servicio no disponible (circuito ${this.estadoCircuito()}): ${describir(error)}`);
-      return { estado: 'NO_DISPONIBLE' };
-    }
+  /** Cada consulta es un span hijo de la petición: en Jaeger se ven sus reintentos y su demora. */
+  consultar(dni: string): Promise<ResultadoConsultaDni> {
+    return enSpan('servicio-dni.consultar', async (span) => {
+      try {
+        const resultado = await this.resiliencia.politica.execute(() => this.interno.consultar(dni));
+        span.setAttribute('rutapack.dni.resultado', resultado.estado);
+        return resultado;
+      } catch (error) {
+        // Fallback: el sistema sigue operando; el counter ingresa el nombre a mano.
+        this.advertir(`[DNI] Servicio no disponible (circuito ${this.estadoCircuito()}): ${describir(error)}`);
+        span.setAttributes({ 'rutapack.dni.resultado': 'NO_DISPONIBLE', 'rutapack.circuito': this.estadoCircuito() });
+        return { estado: 'NO_DISPONIBLE' };
+      }
+    });
   }
 
   estadoCircuito(): EstadoCircuito {
