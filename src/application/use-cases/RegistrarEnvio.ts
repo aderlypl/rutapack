@@ -8,11 +8,11 @@ import type {
   EnvioRepository,
   GeneradorClaveRecojo,
   GeneradorCodigoRastreo,
-  Notificador,
+  PublicadorEventos,
   Reloj,
   TarifarioRepository,
 } from '../ports';
-import { notificarSinBloquear } from './notificar';
+import { datosDeEvento, publicarSinBloquear } from './publicar';
 
 export interface RegistrarEnvioComando {
   remitente: ContactoProps;
@@ -48,7 +48,7 @@ export class RegistrarEnvio {
     private readonly codigos: GeneradorCodigoRastreo,
     private readonly claves: GeneradorClaveRecojo,
     private readonly reloj: Reloj,
-    private readonly notificador: Notificador,
+    private readonly eventos: PublicadorEventos,
   ) {}
 
   async ejecutar(cmd: RegistrarEnvioComando): Promise<RegistrarEnvioResultado> {
@@ -85,11 +85,13 @@ export class RegistrarEnvio {
     });
 
     await this.envios.guardar(envio);
-    notificarSinBloquear(
-      this.notificador,
-      envio.destinatario.celular,
-      `RutaPack: tiene un envío ${envio.codigo.valor} desde ${envio.agenciaOrigen}. Rastréelo con ese código.`,
-    );
+    publicarSinBloquear(this.eventos, {
+      tipo: 'EnvioRegistrado',
+      ...datosDeEvento(envio.codigo.valor, ahora),
+      agenciaOrigen: envio.agenciaOrigen,
+      agenciaDestino: envio.agenciaDestino,
+      celularDestinatario: envio.destinatario.celular,
+    });
 
     return {
       codigo: envio.codigo.valor,

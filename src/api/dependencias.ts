@@ -3,11 +3,12 @@
  * Con un pool de PostgreSQL los envíos se guardan en la base de datos; sin él, en memoria.
  */
 import type { Pool } from 'pg';
-import type { EnvioRepository, GeneradorCodigoRastreo, Reloj, TokenService } from '../application/ports';
+import type { EnvioRepository, GeneradorCodigoRastreo, PublicadorEventos, Reloj, TokenService } from '../application/ports';
 import { ConsultarPersona } from '../application/use-cases/ConsultarPersona';
 import { ConsultarRastreo } from '../application/use-cases/ConsultarRastreo';
 import { EntregarEnvio } from '../application/use-cases/EntregarEnvio';
 import { IniciarSesion } from '../application/use-cases/IniciarSesion';
+import { NotificarPorSms } from '../application/use-cases/NotificarPorSms';
 import { RegistrarEnvio } from '../application/use-cases/RegistrarEnvio';
 import { RegistrarMovimiento } from '../application/use-cases/RegistrarMovimiento';
 import { JwtTokenService } from '../infrastructure/auth/JwtTokenService';
@@ -22,6 +23,8 @@ import {
   TarifarioEnMemoria,
   UsuarioRepositoryEnMemoria,
 } from '../infrastructure/memoria';
+import { PublicadorEnProceso } from '../infrastructure/mensajeria/PublicadorEnProceso';
+import { PublicadorRabbitMQ } from '../infrastructure/mensajeria/PublicadorRabbitMQ';
 import type { Logger } from '../infrastructure/observabilidad/logger';
 import { EnvioRepositoryPostgres } from '../infrastructure/postgres/EnvioRepositoryPostgres';
 import { GeneradorCodigoPostgres } from '../infrastructure/postgres/GeneradorCodigoPostgres';
@@ -40,6 +43,8 @@ export interface EstadoDependencias {
   servicioSms: EstadoCircuito;
   smsPendientes: number;
   baseDatos: EstadoBaseDatos;
+  /** EN_PROCESO: sin RabbitMQ, la API misma envía los SMS. */
+  mensajeria: 'EN_PROCESO' | 'CONECTADA' | 'DESCONECTADA';
 }
 
 export interface Dependencias {
@@ -51,6 +56,8 @@ export interface Dependencias {
   entregarEnvio: EntregarEnvio;
   consultarRastreo: ConsultarRastreo;
   estadoDependencias(): Promise<EstadoDependencias>;
+  /** Cierra conexiones abiertas (RabbitMQ) en el apagado ordenado. */
+  cerrar(): Promise<void>;
 }
 
 export interface OpcionesServicioSimulado {
@@ -62,6 +69,8 @@ export interface OpcionesDependencias {
   jwtSecreto: string;
   /** Conexión a PostgreSQL (con las migraciones ya aplicadas). Sin ella, todo queda en memoria. */
   pool?: Pool;
+  /** RabbitMQ: los eventos se publican ahí y otro proceso envía los SMS. Sin él, se envían aquí. */
+  rabbitmqUrl?: string;
   reloj?: Reloj;
   servicioDni?: OpcionesServicioSimulado;
   servicioSms?: OpcionesServicioSimulado;
@@ -100,6 +109,14 @@ export async function crearDependencias(opciones: OpcionesDependencias): Promise
     advertir,
   );
 
+  // Con RabbitMQ la API solo publica eventos; el proceso de notificaciones envía los SMS.
+  const rabbit = opciones.rabbitmqUrl
+    ? new PublicadorRabbitMQ(opciones.rabbitmqUrl, {
+        alFallar: (error, evento) => logger?.error({ err: error, tipo: evento.tipo, codigo: evento.codigo }, 'evento no publicado'),
+      })
+    : undefined;
+  const eventos: PublicadorEventos = rabbit ?? new PublicadorEnProceso([new NotificarPorSms(notificador)]);
+
   return {
     tokens,
     iniciarSesion: new IniciarSesion(usuarios, hasher, tokens),
@@ -110,17 +127,21 @@ export async function crearDependencias(opciones: OpcionesDependencias): Promise
       codigos,
       new GeneradorClaveAleatoria(),
       reloj,
-      notificador,
+      eventos,
     ),
-    registrarMovimiento: new RegistrarMovimiento(envios, reloj, notificador),
-    entregarEnvio: new EntregarEnvio(envios, reloj),
+    registrarMovimiento: new RegistrarMovimiento(envios, reloj, eventos),
+    entregarEnvio: new EntregarEnvio(envios, reloj, eventos),
     consultarRastreo: new ConsultarRastreo(envios),
     estadoDependencias: async () => ({
       servicioDni: consultaDni.estadoCircuito(),
       servicioSms: notificador.estadoCircuito(),
       smsPendientes: notificador.pendientes.length,
       baseDatos: pool ? await verificarBaseDatos(pool) : 'EN_MEMORIA',
+      mensajeria: rabbit ? rabbit.estado() : 'EN_PROCESO',
     }),
+    cerrar: async () => {
+      await rabbit?.cerrar();
+    },
   };
 }
 

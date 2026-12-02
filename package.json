@@ -12,8 +12,9 @@
     "typecheck": "tsc --noEmit",
     "demo": "tsx src/demo.ts",
     "dev": "tsx watch src/api/server.ts",
+    "dev:notificaciones": "tsx watch src/worker/notificaciones.ts",
     "start": "tsx src/api/server.ts",
-    "build": "esbuild src/api/server.ts --bundle --platform=node --target=node22 --format=esm --packages=external --sourcemap --outfile=dist/server.js",
+    "build": "esbuild src/api/server.ts src/worker/notificaciones.ts --bundle --platform=node --target=node22 --format=esm --packages=external --sourcemap --outdir=dist --entry-names=[name]",
     "start:prod": "node --enable-source-maps dist/server.js"
   },
   "engines": {
@@ -21,6 +22,7 @@
   },
   "devDependencies": {
     "@testcontainers/postgresql": "^12.2.2",
+    "@testcontainers/rabbitmq": "^12.2.2",
     "@types/express": "^5.0.6",
     "@types/jsonwebtoken": "^9.0.10",
     "@types/node": "^22.10.0",
@@ -40,6 +42,8 @@
     "@opentelemetry/exporter-trace-otlp-http": "^0.223.2",
     "@opentelemetry/resources": "^2.12.1",
     "@opentelemetry/sdk-trace-node": "^2.12.1",
+    "amqp-connection-manager": "^5.0.1",
+    "amqplib": "^2.4.3",
     "cockatiel": "^4.0.0",
     "express": "^5.3.0",
     "express-rate-limit": "^8.7.5",

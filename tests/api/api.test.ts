@@ -71,7 +71,7 @@ describe('API REST', () => {
       expect(res.status).toBe(200);
       expect(res.body).toEqual({
         estado: 'ok',
-        dependencias: { servicioDni: 'CERRADO', servicioSms: 'CERRADO', smsPendientes: 0, baseDatos: 'EN_MEMORIA' },
+        dependencias: { servicioDni: 'CERRADO', servicioSms: 'CERRADO', smsPendientes: 0, baseDatos: 'EN_MEMORIA', mensajeria: 'EN_PROCESO' },
       });
     });
 

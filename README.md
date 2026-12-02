@@ -21,6 +21,7 @@ recojo/entrega validando identidad y clave, y rastreo público por código.
 | `npm run typecheck` | Verifica tipos con TypeScript |
 | `npm run demo` | Ejecuta por consola el flujo completo: registro → movimientos → recojo → rastreo |
 | `npm run dev` | Levanta la API en `http://localhost:3000` con recarga automática |
+| `npm run dev:notificaciones` | Levanta el proceso de notificaciones (requiere `RABBITMQ_URL`) |
 | `npm start` | Levanta la API sin recarga automática |
 | `npm run build` | Empaqueta la API para producción en `dist/server.js` (esbuild) |
 | `npm run start:prod` | Ejecuta el paquete de producción (requiere `JWT_SECRET` si `NODE_ENV=production`) |
@@ -50,6 +51,8 @@ ADMIN tiene acceso a todas las operaciones.
 | `PORT` | `3000` | Puerto HTTP |
 | `JWT_SECRET` | Secreto de desarrollo | **Obligatorio en producción** (mín. 32 caracteres) |
 | `DATABASE_URL` | (vacío) | PostgreSQL, p. ej. `postgres://usuario:clave@localhost:5432/rutapack`. Vacío: datos en memoria |
+| `RABBITMQ_URL` | (vacío) | RabbitMQ, p. ej. `amqp://usuario:clave@localhost:5672`. Vacío: la API envía los SMS ella misma |
+| `SMS_REINTENTOS` | `3` | Reintentos del proceso de notificaciones antes de mandar el evento a fallidos |
 | `RASTREO_LIMITE_POR_MINUTO` | `30` | Límite de consultas públicas por IP |
 | `FALLA_DNI_PORCENTAJE` | `0` | Simula fallas del servicio de DNI (0–100) |
 | `FALLA_SMS_PORCENTAJE` | `0` | Simula fallas del proveedor de SMS (0–100) |
@@ -76,7 +79,7 @@ Retry (2 reintentos, backoff exponencial)
 | **Retry** | Que una falla momentánea (red, 503) se convierta en error |
 | **Circuit Breaker** | Seguir golpeando un servicio caído; falla rápido y evita caídas en cascada |
 | **Fallback DNI** | Responde "ingrese el nombre manualmente" en vez de un error |
-| **Fallback SMS** | El SMS queda pendiente; el envío se registra igual |
+| **Fallback SMS** | Sin RabbitMQ, el SMS queda pendiente; con RabbitMQ, el evento espera en la cola. El envío se registra igual |
 
 El estado de cada circuito se ve en `GET /health` (`estado: "degradado"` si alguno está abierto).
 
@@ -132,6 +135,46 @@ solo se agregó otro adaptador del puerto `EnvioRepository`, elegido en la raíz
 PostgreSQL 17 real y desechable en Docker. Verifican migraciones, guardado y lectura completos,
 concurrencia, correlativos simultáneos y que un envío **sigue existiendo tras reiniciar la API**.
 
+## Mensajería asíncrona con RabbitMQ
+
+Registrar, mover o entregar un envío **publica un evento**; un proceso aparte (`src/worker/notificaciones.ts`)
+lo consume y envía el SMS. La API ya no espera al proveedor de SMS, y si este o el proceso de
+notificaciones caen, los eventos esperan en la cola sin perderse.
+
+```
+API ──publica──▶ exchange rutapack.eventos (topic) ──▶ cola rutapack.notificaciones ──▶ proceso de notificaciones ──▶ SMS
+                                                                │ falló tras los reintentos
+                                                                ▼
+                                                  cola rutapack.notificaciones.fallidas (revisión manual)
+```
+
+| Evento | Cuándo | SMS a |
+|---|---|---|
+| `EnvioRegistrado` | Se registra en el counter | Destinatario: código para rastrear |
+| `EnvioDisponible` | Queda disponible para recojo | Destinatario: llevar DNI y clave |
+| `EnvioEnReparto` | Sale a reparto a domicilio | Destinatario |
+| `EnvioEntregado` | Se entrega | Remitente: confirmación |
+
+| Garantía | Cómo |
+|---|---|
+| **Durabilidad** | Exchange, colas y mensajes persistentes: sobreviven a un reinicio de RabbitMQ |
+| **Al menos una vez** | El consumidor confirma (`ack`) solo después de enviar el SMS; si se cae a mitad, RabbitMQ lo reentrega |
+| **Idempotencia** | Cada evento tiene un `id` único; un evento repetido no envía dos SMS |
+| **Reintentos y cola de fallidos** | Reintentos con espera exponencial; si se agotan, el mensaje va a `rutapack.notificaciones.fallidas` (dead-letter). Un mensaje mal formado va directo ahí |
+| **Control de carga** | `prefetch` de 10 mensajes sin confirmar por consumidor |
+| **Reconexión** | `amqp-connection-manager` reconecta solo; mientras RabbitMQ está caído la API guarda los eventos en memoria y `/health` indica `mensajeria: DESCONECTADA` (estado degradado) |
+| **Privacidad** | Los eventos no llevan clave de recojo ni DNI, solo el celular que necesita el SMS |
+| **Trazas** | La cabecera `traceparent` viaja en el mensaje: en Jaeger se ve una sola traza de la API al proceso de notificaciones |
+
+Sin `RABBITMQ_URL` (desarrollo y pruebas) los eventos se entregan dentro de la misma API (`PublicadorEnProceso`).
+*Mejora futura:* patrón **Outbox** para no perder eventos si la API se reinicia justo mientras RabbitMQ está caído.
+
+**Demostración** (con Docker): abra `http://localhost:15672` (usuario `rutapack`, clave `rutapack-demo`) → *Queues*.
+
+1. `docker compose stop notificaciones` y registre un envío en Swagger: la cola `rutapack.notificaciones` muestra **1** mensaje.
+2. `docker compose start notificaciones`: la cola baja a **0** y `docker compose logs notificaciones` muestra el SMS.
+3. Con `FALLA_SMS_PORCENTAJE=100` el evento termina en `rutapack.notificaciones.fallidas`.
+
 ## Observabilidad
 
 Tres señales para diagnosticar una falla sin entrar al servidor (`src/infrastructure/observabilidad/`):
@@ -159,17 +202,19 @@ Cada log también lleva `traceId` y `spanId`: desde un log de error se salta a l
 Niveles: `info` para peticiones exitosas y eventos de negocio (envío registrado, movimiento, entrega),
 `warn` para errores del cliente (4xx) y servicios externos caídos, `error` para fallas del servidor (5xx).
 
-**Ver las trazas** (con Docker): `docker compose up --build` levanta la API y Jaeger. Haga unas
+**Ver las trazas** (con Docker): `docker compose up --build` levanta todo, incluido Jaeger. Haga unas
 peticiones en Swagger y abra `http://localhost:16686` → servicio `rutapack-api` → *Find Traces*.
+Un `POST /api/envios` muestra sus spans en la API (PostgreSQL, publicar en RabbitMQ) y en
+`rutapack-notificaciones` (procesar el evento y enviar el SMS).
 
 ## Docker
 
 Requiere [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 ```bash
-docker compose up --build      # API (3000), PostgreSQL y Jaeger (16686)
-docker compose down            # detiene los contenedores; los datos quedan en el volumen
-docker compose down -v         # además borra la base de datos
+docker compose up --build      # API (3000), notificaciones, PostgreSQL, RabbitMQ (15672) y Jaeger (16686)
+docker compose down            # detiene los contenedores; los datos quedan en los volúmenes
+docker compose down -v         # además borra la base de datos y las colas
 ```
 
 El `Dockerfile` es **multi-stage**:
@@ -180,6 +225,8 @@ El `Dockerfile` es **multi-stage**:
 | `compilacion` | Ejecuta typecheck y pruebas; si fallan, **la imagen no se construye**. Empaqueta con esbuild |
 | `dependencias-produccion` | Instala solo dependencias de producción |
 | `produccion` | Imagen final mínima (`node:22-alpine`): solo `dist/` y dependencias de producción, usuario sin privilegios, `HEALTHCHECK` |
+
+La misma imagen trae dos programas: `dist/server.js` (API) y `dist/notificaciones.js` (consumidor de RabbitMQ).
 
 Configuración por variables de entorno: copie `.env.example` como `.env`.
 
@@ -216,28 +263,31 @@ src/
     value-objects/        Dinero, Dni, Contacto, Paquete, CodigoRastreo, ClaveRecojo
     errors/               DomainError
   application/            Casos de uso y puertos (interfaces)
-    ports.ts              EnvioRepository, TarifarioRepository, generadores, Reloj
-    use-cases/            RegistrarEnvio, RegistrarMovimiento, EntregarEnvio, ConsultarRastreo
-  infrastructure/         Adaptadores (hoy en memoria; luego PostgreSQL, RabbitMQ, SMS)
+    ports.ts              EnvioRepository, PublicadorEventos, Notificador, generadores, Reloj...
+    eventos.ts            Eventos de envío (EnvioRegistrado, EnvioDisponible, EnvioEnReparto, EnvioEntregado)
+    use-cases/            RegistrarEnvio, RegistrarMovimiento, EntregarEnvio, ConsultarRastreo, NotificarPorSms
+  infrastructure/         Adaptadores: memoria, PostgreSQL, RabbitMQ, servicios externos
     auth/                 JWT y hash de contraseñas (scrypt)
     resiliencia/          Decoradores con Retry, Circuit Breaker, Timeout y Fallback
     externos/             Servicios de DNI y SMS simulados
     observabilidad/       Logger JSON (pino), contexto de correlación y trazas (OpenTelemetry)
     postgres/             Repositorio de envíos, correlativos y migraciones (PostgreSQL)
+    mensajeria/           Publicador y consumidor de RabbitMQ, topología, publicador en proceso
   api/                    Capa de presentación (Express)
     app.ts                Middleware, rutas, Swagger y manejo de errores
     rutas.ts              Controladores delgados (validan y delegan en casos de uso)
     esquemas.ts           Validación de entrada con Zod
     middleware/           Correlación y trazas, autenticación, autorización por rol y errores
     dependencias.ts       Raíz de composición (único lugar con implementaciones concretas)
-    server.ts             Punto de entrada
+    server.ts             Punto de entrada de la API
+  worker/notificaciones.ts  Punto de entrada del proceso de notificaciones
   demo.ts                 Armado de dependencias para la demo por consola
 tests/
   unit/domain/            Pruebas del dominio
   unit/application/       Pruebas de casos de uso con dobles de prueba
   unit/infrastructure/    Pruebas de JWT, contraseñas, resiliencia y observabilidad
   api/                    Pruebas HTTP de extremo a extremo con Supertest
-  integracion/            PostgreSQL real con Testcontainers
+  integracion/            PostgreSQL y RabbitMQ reales con Testcontainers
   helpers/                Fábricas de datos y RelojFalso
 ```
 
@@ -276,6 +326,7 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 - **Factory**: `crearEstrategiaTarifa(servicio)`
 - **Decorator (resiliencia)**: `ConsultaDniResiliente` y `NotificadorResiliente` envuelven a los adaptadores reales
 - **Repository + Ports & Adapters**: `EnvioRepository` con dos adaptadores, `EnvioRepositoryEnMemoria` y `EnvioRepositoryPostgres`
+- **Publicador/Suscriptor (eventos)**: los casos de uso publican `EventoEnvio`; `NotificarPorSms` reacciona, en RabbitMQ o en proceso
 - **Memento**: `Envio.instantanea()` / `Envio.desdeInstantanea()` para persistir el agregado sin acoplar el dominio a la base de datos
 - **Máquina de estados** con tabla de transiciones en `EstadoEnvio`
 
@@ -305,5 +356,5 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 | 10 | CI/CD y contenedores: Dockerfile multi-stage, Docker Compose, GitHub Actions, SAST, DORA | ✅ `Dockerfile`, `.github/workflows/` |
 | 11 | Observabilidad: logs estructurados, ID de correlación y trazas con OpenTelemetry | ✅ `src/infrastructure/observabilidad/` |
 | 12 | Persistencia en PostgreSQL y pruebas de integración con Testcontainers | ✅ `src/infrastructure/postgres/` |
-| 13 | Mensajería asíncrona con RabbitMQ para eventos de envío y notificaciones | Pendiente |
+| 13 | Mensajería asíncrona con RabbitMQ para eventos de envío y notificaciones | ✅ `src/infrastructure/mensajeria/` |
 | 14 | Pruebas de carga con k6 sobre el rastreo público | Pendiente |

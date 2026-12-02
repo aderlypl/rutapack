@@ -1,7 +1,8 @@
 import { CodigoRastreo } from '../../domain/value-objects/CodigoRastreo';
 import { Dinero } from '../../domain/value-objects/Dinero';
 import { NotFoundError } from '../errors';
-import type { EnvioRepository, Reloj } from '../ports';
+import type { EnvioRepository, PublicadorEventos, Reloj } from '../ports';
+import { datosDeEvento, publicarSinBloquear } from './publicar';
 
 export interface EntregarEnvioComando {
   codigo: string;
@@ -24,6 +25,7 @@ export class EntregarEnvio {
   constructor(
     private readonly envios: EnvioRepository,
     private readonly reloj: Reloj,
+    private readonly eventos: PublicadorEventos,
   ) {}
 
   async ejecutar(cmd: EntregarEnvioComando): Promise<EntregarEnvioResultado> {
@@ -41,6 +43,12 @@ export class EntregarEnvio {
     await this.envios.guardar(envio);
 
     const entrega = envio.entrega!;
+    publicarSinBloquear(this.eventos, {
+      tipo: 'EnvioEntregado',
+      ...datosDeEvento(envio.codigo.valor, entrega.fechaHora),
+      agencia: envio.agenciaDestino,
+      celularRemitente: envio.remitente.celular,
+    });
     return {
       codigo: envio.codigo.valor,
       recibidoPor: entrega.recibidoPorNombre,

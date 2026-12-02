@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cargarConfig } from '../../../src/api/config';
+import { cargarConfig, cargarConfigNotificaciones } from '../../../src/api/config';
 
 const SECRETO = 'x'.repeat(32);
 
@@ -32,5 +32,25 @@ describe('cargarConfig', () => {
     expect(config.servicioDni.probabilidadFalla).toBe(0.5);
     expect(config.servicioSms.latenciaMs).toBe(200);
     expect(() => cargarConfig({ FALLA_SMS_PORCENTAJE: '150' })).toThrow(/Porcentaje inválido/);
+  });
+});
+
+describe('cargarConfigNotificaciones', () => {
+  it('exige RABBITMQ_URL', () => {
+    expect(() => cargarConfigNotificaciones({})).toThrow(/RABBITMQ_URL/);
+  });
+
+  it('lee la conexión, la simulación de fallas y los reintentos', () => {
+    const config = cargarConfigNotificaciones({
+      RABBITMQ_URL: 'amqp://rabbitmq',
+      FALLA_SMS_PORCENTAJE: '30',
+      SMS_REINTENTOS: '5',
+    });
+    expect(config).toMatchObject({
+      rabbitmqUrl: 'amqp://rabbitmq',
+      servicioSms: { probabilidadFalla: 0.3, latenciaMs: 0 },
+      reintentos: 5,
+      nivelLog: 'info',
+    });
   });
 });
