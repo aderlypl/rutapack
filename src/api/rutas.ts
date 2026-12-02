@@ -36,6 +36,13 @@ export function crearRutas(deps: Dependencias, opciones: OpcionesRutas): Router 
     res.json(await deps.iniciarSesion.ejecutar(datos));
   });
 
+  // Autocompletar nombre por DNI. Si el servicio externo falla, responde 200 indicando
+  // que se ingrese el nombre a mano (fallback), en lugar de un error que bloquee al counter.
+  router.get('/personas/:dni', soloAutenticados, autorizar(Rol.COUNTER), async (req, res) => {
+    const dni = req.params['dni'];
+    res.json(await deps.consultarPersona.ejecutar(typeof dni === 'string' ? dni : ''));
+  });
+
   // La agencia de origen y el responsable salen del token, nunca del cuerpo.
   router.post('/envios', soloAutenticados, autorizar(Rol.COUNTER), async (req, res) => {
     const datos = esquemaRegistrarEnvio.parse(req.body);

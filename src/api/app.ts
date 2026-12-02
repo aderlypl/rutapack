@@ -18,8 +18,11 @@ export function crearApp(deps: Dependencias, opciones: OpcionesRutas): Express {
   app.use(helmet());
   app.use(express.json({ limit: '50kb' }));
 
+  // El servicio sigue "ok" aunque un externo falle: gracias al fallback opera degradado.
   app.get('/health', (_req, res) => {
-    res.json({ estado: 'ok' });
+    const dependencias = deps.estadoDependencias();
+    const degradado = dependencias.servicioDni !== 'CERRADO' || dependencias.servicioSms !== 'CERRADO';
+    res.json({ estado: degradado ? 'degradado' : 'ok', dependencias });
   });
   app.use('/api', crearRutas(deps, opciones));
 

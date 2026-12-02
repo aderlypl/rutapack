@@ -2,7 +2,7 @@ import type { Express } from 'express';
 import request from 'supertest';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { crearApp } from '../../src/api/app';
-import { crearDependenciasEnMemoria } from '../../src/api/dependencias';
+import { crearDependenciasEnMemoria, type OpcionesDependencias } from '../../src/api/dependencias';
 import { PASSWORD_DEMO } from '../../src/infrastructure/memoria';
 import { RelojFalso } from '../helpers/fabricas';
 
@@ -17,10 +17,26 @@ const ENVIO_VALIDO = {
   formaPago: 'PAGADO',
 };
 
-async function crearAppDePrueba(rastreoLimitePorMinuto = 100): Promise<{ app: Express; reloj: RelojFalso }> {
+const silencio = () => {};
+
+async function crearAppDePrueba(
+  rastreoLimitePorMinuto = 100,
+  opciones: Partial<OpcionesDependencias> = {},
+): Promise<{ app: Express; reloj: RelojFalso }> {
   const reloj = new RelojFalso();
-  const deps = await crearDependenciasEnMemoria({ jwtSecreto: SECRETO, reloj });
+  const deps = await crearDependenciasEnMemoria({
+    jwtSecreto: SECRETO,
+    reloj,
+    advertir: silencio,
+    mostrarSms: silencio,
+    ...opciones,
+  });
   return { app: crearApp(deps, { rastreoLimitePorMinuto }), reloj };
+}
+
+async function loginComo(app: Express, usuario: string): Promise<Record<string, string>> {
+  const res = await request(app).post('/api/auth/login').send({ usuario, password: PASSWORD_DEMO });
+  return { Authorization: `Bearer ${res.body.token}` };
 }
 
 describe('API REST', () => {
@@ -50,10 +66,13 @@ describe('API REST', () => {
   }
 
   describe('salud y documentación', () => {
-    it('GET /health responde ok', async () => {
+    it('GET /health responde ok con los circuitos cerrados', async () => {
       const res = await request(app).get('/health');
       expect(res.status).toBe(200);
-      expect(res.body).toEqual({ estado: 'ok' });
+      expect(res.body).toEqual({
+        estado: 'ok',
+        dependencias: { servicioDni: 'CERRADO', servicioSms: 'CERRADO', smsPendientes: 0 },
+      });
     });
 
     it('publica la especificación OpenAPI', async () => {
@@ -225,6 +244,61 @@ describe('API REST', () => {
       expect(res.status).toBe(404);
       expect(res.body.error.codigo).toBe('RUTA_NO_DISPONIBLE');
     });
+  });
+});
+
+describe('Consulta de DNI con resiliencia', () => {
+  it('autocompleta el nombre cuando el servicio responde', async () => {
+    const { app } = await crearAppDePrueba();
+    const res = await request(app).get('/api/personas/71234567').set(await loginComo(app, 'counter.aya'));
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ dni: '71234567', encontrado: true, nombre: 'Luis Pérez Rojas' });
+  });
+
+  it('solo el counter (o admin) puede consultar DNI', async () => {
+    const { app } = await crearAppDePrueba();
+    const res = await request(app).get('/api/personas/71234567').set(await loginComo(app, 'almacen.aya'));
+    expect(res.status).toBe(403);
+  });
+
+  it('responde 400 si el DNI tiene formato inválido', async () => {
+    const { app } = await crearAppDePrueba();
+    const res = await request(app).get('/api/personas/12ab').set(await loginComo(app, 'counter.aya'));
+    expect(res.status).toBe(400);
+    expect(res.body.error.codigo).toBe('DNI_INVALIDO');
+  });
+
+  it('con el servicio caído: pide ingreso manual, abre el circuito y la API sigue operando', async () => {
+    const { app } = await crearAppDePrueba(100, {
+      servicioDni: { probabilidadFalla: 1, latenciaMs: 0 },
+      resiliencia: { reintentos: 1, esperaInicialMs: 1, timeoutMs: 50, fallasParaAbrir: 2, abiertoDuranteMs: 60_000 },
+    });
+    const counter = await loginComo(app, 'counter.aya');
+
+    const consulta = await request(app).get('/api/personas/71234567').set(counter);
+    expect(consulta.status).toBe(200);
+    expect(consulta.body).toMatchObject({ encontrado: false, servicioDisponible: false });
+
+    const salud = await request(app).get('/health');
+    expect(salud.body.estado).toBe('degradado');
+    expect(salud.body.dependencias.servicioDni).toBe('ABIERTO');
+
+    // El registro de envíos no depende del servicio de DNI.
+    const registro = await request(app).post('/api/envios').set(counter).send(ENVIO_VALIDO);
+    expect(registro.status).toBe(201);
+  });
+
+  it('con el proveedor de SMS caído el envío se registra y el SMS queda pendiente', async () => {
+    const { app } = await crearAppDePrueba(100, {
+      servicioSms: { probabilidadFalla: 1, latenciaMs: 0 },
+      resiliencia: { reintentos: 0, esperaInicialMs: 1, timeoutMs: 50, fallasParaAbrir: 5, abiertoDuranteMs: 60_000 },
+    });
+    const registro = await request(app).post('/api/envios').set(await loginComo(app, 'counter.aya')).send(ENVIO_VALIDO);
+    expect(registro.status).toBe(201);
+
+    await new Promise((r) => setTimeout(r, 20)); // el SMS se envía en segundo plano
+    const salud = await request(app).get('/health');
+    expect(salud.body.dependencias.smsPendientes).toBe(1);
   });
 });
 
