@@ -1,0 +1,11 @@
+# Ajustes SOLO para la prueba de carga. Se combina con el docker-compose.yml principal:
+#
+#   docker compose -f docker-compose.yml -f pruebas-carga/docker-compose.carga.yml up -d --build --wait
+#
+# k6 envía todas las consultas desde una sola IP; con el límite normal (30 por minuto
+# por IP, contra el scraping) casi todas recibirían 429. Aquí se sube para medir
+# el rendimiento real del rastreo, no el rate limiter.
+services:
+  api:
+    environment:
+      RASTREO_LIMITE_POR_MINUTO: 1000000

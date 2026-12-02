@@ -7,6 +7,9 @@
 #
 # Variables opcionales en un archivo .env junto a este archivo (ver .env.example).
 
+# Nombre fijo del proyecto: la red se llama rutapack_default (la usa la prueba de carga).
+name: rutapack
+
 x-rabbitmq-url: &rabbitmq-url amqp://rutapack:${RABBITMQ_PASSWORD:-rutapack-demo}@rabbitmq:5672
 
 services:

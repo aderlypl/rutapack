@@ -15,7 +15,9 @@
     "dev:notificaciones": "tsx watch src/worker/notificaciones.ts",
     "start": "tsx src/api/server.ts",
     "build": "esbuild src/api/server.ts src/worker/notificaciones.ts --bundle --platform=node --target=node22 --format=esm --packages=external --sourcemap --outdir=dist --entry-names=[name]",
-    "start:prod": "node --enable-source-maps dist/server.js"
+    "start:prod": "node --enable-source-maps dist/server.js",
+    "carga:entorno": "docker compose -f docker-compose.yml -f pruebas-carga/docker-compose.carga.yml up -d --build --wait",
+    "carga": "docker run --rm -i --network rutapack_default -e BASE_URL=http://api:3000 -e PERFIL -e TASA grafana/k6:1.8.3 run - < pruebas-carga/rastreo.js"
   },
   "engines": {
     "node": ">=22"
