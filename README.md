@@ -52,6 +52,8 @@ ADMIN tiene acceso a todas las operaciones.
 | `FALLA_DNI_PORCENTAJE` | `0` | Simula fallas del servicio de DNI (0–100) |
 | `FALLA_SMS_PORCENTAJE` | `0` | Simula fallas del proveedor de SMS (0–100) |
 | `LATENCIA_DNI_MS` / `LATENCIA_SMS_MS` | `0` | Simula lentitud de cada servicio |
+| `LOG_LEVEL` | `info` | Nivel mínimo de log (`error`, `warn`, `info`, `debug`…) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | (vacío) | Colector de trazas OTLP/HTTP, p. ej. `http://localhost:4318` |
 
 ## Resiliencia ante servicios externos
 
@@ -108,13 +110,43 @@ FALLA_DNI_PORCENTAJE=100 npm run dev
 | Regla de negocio incumplida (clave, persona, pago) | 422 |
 | Demasiadas consultas | 429 |
 
+## Observabilidad
+
+Tres señales para diagnosticar una falla sin entrar al servidor (`src/infrastructure/observabilidad/`):
+
+| Señal | Herramienta | Qué aporta |
+|---|---|---|
+| **Logs estructurados** | [pino](https://getpino.io) | Una línea JSON por evento con `nivel`, `mensaje`, `time` y contexto; lista para Loki/ELK |
+| **ID de correlación** | `AsyncLocalStorage` | Cada petición recibe un `X-Correlation-Id` (o reutiliza el del cliente) que aparece en la respuesta y en **todos** sus logs |
+| **Trazas distribuidas** | [OpenTelemetry](https://opentelemetry.io) + Jaeger | Un span por petición y spans hijos para el servicio de DNI y el SMS; continúa la cabecera W3C `traceparent` |
+
+Cada log también lleva `traceId` y `spanId`: desde un log de error se salta a la traza completa en Jaeger.
+
+```json
+{"nivel":"warn","time":"2026-12-02T18:51:21.222Z","servicio":"rutapack","correlationId":"39e50e21-58cb-4ce6-a491-02099f375daa","traceId":"ba673a8a5f8c2de04a692d5f6d9962f0","spanId":"ea81eac115b51297","metodo":"GET","ruta":"/api/rastreo/:codigo","estado":404,"duracionMs":15,"mensaje":"petición atendida"}
+```
+
+**Protección de datos en logs y trazas**
+
+- Se registra la **plantilla** de la ruta (`/api/personas/:dni`), nunca la URL real: no quedan DNI ni códigos.
+- `password`, `token`, `clave`, `claveRecojo` y `authorization` se reemplazan por `[OCULTO]` (redacción de pino).
+- Los celulares de los SMS se enmascaran (`******321`); no se registran cuerpos de petición.
+- Un `X-Correlation-Id` con caracteres fuera de `[A-Za-z0-9-]` se descarta (evita inyección en logs).
+- Los errores 500 guardan el detalle solo en el log; el cliente recibe un mensaje genérico y su ID de correlación.
+
+Niveles: `info` para peticiones exitosas y eventos de negocio (envío registrado, movimiento, entrega),
+`warn` para errores del cliente (4xx) y servicios externos caídos, `error` para fallas del servidor (5xx).
+
+**Ver las trazas** (con Docker): `docker compose up --build` levanta la API y Jaeger. Haga unas
+peticiones en Swagger y abra `http://localhost:16686` → servicio `rutapack-api` → *Find Traces*.
+
 ## Docker
 
 Requiere [Docker Desktop](https://www.docker.com/products/docker-desktop/).
 
 ```bash
-docker compose up --build      # construye la imagen y levanta la API en http://localhost:3000
-docker compose down            # detiene y elimina el contenedor
+docker compose up --build      # API en http://localhost:3000 y Jaeger en http://localhost:16686
+docker compose down            # detiene y elimina los contenedores
 ```
 
 El `Dockerfile` es **multi-stage**:
@@ -165,18 +197,21 @@ src/
     use-cases/            RegistrarEnvio, RegistrarMovimiento, EntregarEnvio, ConsultarRastreo
   infrastructure/         Adaptadores (hoy en memoria; luego PostgreSQL, RabbitMQ, SMS)
     auth/                 JWT y hash de contraseñas (scrypt)
+    resiliencia/          Decoradores con Retry, Circuit Breaker, Timeout y Fallback
+    externos/             Servicios de DNI y SMS simulados
+    observabilidad/       Logger JSON (pino), contexto de correlación y trazas (OpenTelemetry)
   api/                    Capa de presentación (Express)
     app.ts                Middleware, rutas, Swagger y manejo de errores
     rutas.ts              Controladores delgados (validan y delegan en casos de uso)
     esquemas.ts           Validación de entrada con Zod
-    middleware/           Autenticación, autorización por rol y errores
+    middleware/           Correlación y trazas, autenticación, autorización por rol y errores
     dependencias.ts       Raíz de composición (único lugar con implementaciones concretas)
     server.ts             Punto de entrada
   demo.ts                 Armado de dependencias para la demo por consola
 tests/
   unit/domain/            Pruebas del dominio
   unit/application/       Pruebas de casos de uso con dobles de prueba
-  unit/infrastructure/    Pruebas de JWT y hash de contraseñas
+  unit/infrastructure/    Pruebas de JWT, contraseñas, resiliencia y observabilidad
   api/                    Pruebas HTTP de extremo a extremo con Supertest
   helpers/                Fábricas de datos y RelojFalso
 ```
@@ -242,7 +277,7 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 | # | Historia | Estado |
 |---|---|---|
 | 10 | CI/CD y contenedores: Dockerfile multi-stage, Docker Compose, GitHub Actions, SAST, DORA | ✅ `Dockerfile`, `.github/workflows/` |
-| 11 | Observabilidad: logs estructurados, ID de correlación y trazas con OpenTelemetry | Pendiente |
+| 11 | Observabilidad: logs estructurados, ID de correlación y trazas con OpenTelemetry | ✅ `src/infrastructure/observabilidad/` |
 | 12 | Persistencia en PostgreSQL y pruebas de integración con Testcontainers | Pendiente |
 | 13 | Mensajería asíncrona con RabbitMQ para eventos de envío y notificaciones | Pendiente |
 | 14 | Pruebas de carga con k6 sobre el rastreo público | Pendiente |

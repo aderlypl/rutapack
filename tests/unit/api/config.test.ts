@@ -1,0 +1,36 @@
+import { describe, expect, it } from 'vitest';
+import { cargarConfig } from '../../../src/api/config';
+
+const SECRETO = 'x'.repeat(32);
+
+describe('cargarConfig', () => {
+  it('usa valores por defecto seguros en desarrollo', () => {
+    const config = cargarConfig({});
+    expect(config).toMatchObject({ puerto: 3000, rastreoLimitePorMinuto: 30, nivelLog: 'info' });
+    expect(config.otlpEndpoint).toBeUndefined();
+    expect(config.servicioDni.probabilidadFalla).toBe(0);
+  });
+
+  it('en producción exige JWT_SECRET de al menos 32 caracteres', () => {
+    expect(() => cargarConfig({ NODE_ENV: 'production' })).toThrow(/JWT_SECRET/);
+    expect(() => cargarConfig({ NODE_ENV: 'production', JWT_SECRET: 'corto' })).toThrow(/JWT_SECRET/);
+    expect(cargarConfig({ NODE_ENV: 'production', JWT_SECRET: SECRETO }).jwtSecreto).toBe(SECRETO);
+  });
+
+  it('lee el nivel de log y el colector de trazas', () => {
+    const config = cargarConfig({ LOG_LEVEL: 'debug', OTEL_EXPORTER_OTLP_ENDPOINT: 'http://jaeger:4318' });
+    expect(config.nivelLog).toBe('debug');
+    expect(config.otlpEndpoint).toBe('http://jaeger:4318');
+  });
+
+  it('rechaza un nivel de log desconocido', () => {
+    expect(() => cargarConfig({ LOG_LEVEL: 'verbose' })).toThrow(/LOG_LEVEL inválido/);
+  });
+
+  it('convierte los porcentajes de falla y rechaza valores fuera de rango', () => {
+    const config = cargarConfig({ FALLA_DNI_PORCENTAJE: '50', LATENCIA_SMS_MS: '200' });
+    expect(config.servicioDni.probabilidadFalla).toBe(0.5);
+    expect(config.servicioSms.latenciaMs).toBe(200);
+    expect(() => cargarConfig({ FALLA_SMS_PORCENTAJE: '150' })).toThrow(/Porcentaje inválido/);
+  });
+});

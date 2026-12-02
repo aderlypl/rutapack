@@ -1,4 +1,5 @@
 import type { Notificador } from '../../application/ports';
+import { enSpan } from '../observabilidad/trazas';
 import { describir, type RegistroAdvertencia } from './ConsultaDniResiliente';
 import {
   crearPoliticaResiliente,
@@ -29,13 +30,17 @@ export class NotificadorResiliente implements Notificador {
     this.resiliencia = crearPoliticaResiliente(opciones);
   }
 
-  async enviarSms(celular: string, mensaje: string): Promise<void> {
-    try {
-      await this.resiliencia.politica.execute(() => this.interno.enviarSms(celular, mensaje));
-    } catch (error) {
-      this._pendientes.push({ celular, mensaje });
-      this.advertir(`[SMS] No enviado, queda pendiente (circuito ${this.estadoCircuito()}): ${describir(error)}`);
-    }
+  enviarSms(celular: string, mensaje: string): Promise<void> {
+    return enSpan('servicio-sms.enviar', async (span) => {
+      try {
+        await this.resiliencia.politica.execute(() => this.interno.enviarSms(celular, mensaje));
+        span.setAttribute('rutapack.sms.resultado', 'ENVIADO');
+      } catch (error) {
+        this._pendientes.push({ celular, mensaje });
+        this.advertir(`[SMS] No enviado, queda pendiente (circuito ${this.estadoCircuito()}): ${describir(error)}`);
+        span.setAttributes({ 'rutapack.sms.resultado': 'PENDIENTE', 'rutapack.circuito': this.estadoCircuito() });
+      }
+    });
   }
 
   get pendientes(): readonly SmsPendiente[] {

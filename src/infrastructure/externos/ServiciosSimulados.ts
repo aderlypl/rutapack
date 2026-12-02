@@ -5,6 +5,7 @@
  * de DNI y un proveedor de SMS) que implementen los mismos puertos.
  */
 import type { ConsultaDni, Notificador, ResultadoConsultaDni } from '../../application/ports';
+import { enmascararCelular } from '../observabilidad/logger';
 
 export interface OpcionesSimulacion {
   /** Probabilidad de falla entre 0 y 1. */
@@ -59,6 +60,6 @@ export class NotificadorSimulado extends ServicioSimulado implements Notificador
 
   async enviarSms(celular: string, mensaje: string): Promise<void> {
     await this.simularLlamada('Proveedor de SMS');
-    this.mostrar(`[SMS → ${celular}] ${mensaje}`);
+    this.mostrar(`[SMS → ${enmascararCelular(celular)}] ${mensaje}`);
   }
 }
