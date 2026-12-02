@@ -14,13 +14,19 @@ recojo/entrega validando identidad y clave, y rastreo público por código.
 | Comando | Qué hace |
 |---|---|
 | `npm install` | Instala dependencias |
-| `npm test` | Corre las pruebas unitarias (Vitest) |
+| `npm test` | Corre las pruebas unitarias y de API (Vitest) |
+| `npm run test:integracion` | Pruebas de integración con PostgreSQL y RabbitMQ reales (Testcontainers; requiere Docker) |
+| `npm run carga:entorno` | Levanta todo con Docker, con el límite del rastreo desactivado para medir rendimiento |
+| `npm run carga` | Prueba de carga con k6 sobre el rastreo público (requiere el entorno anterior) |
 | `npm run test:watch` | Pruebas en modo observador (para el ciclo TDD) |
-| `npm run test:coverage` | Pruebas con reporte de cobertura (`coverage/index.html`) |
+| `npm run test:coverage` | Todas las pruebas, incluida integración, con reporte de cobertura (`coverage/index.html`) |
 | `npm run typecheck` | Verifica tipos con TypeScript |
 | `npm run demo` | Ejecuta por consola el flujo completo: registro → movimientos → recojo → rastreo |
 | `npm run dev` | Levanta la API en `http://localhost:3000` con recarga automática |
+| `npm run dev:notificaciones` | Levanta el proceso de notificaciones (requiere `RABBITMQ_URL`) |
 | `npm start` | Levanta la API sin recarga automática |
+| `npm run build` | Empaqueta la API para producción en `dist/server.js` (esbuild) |
+| `npm run start:prod` | Ejecuta el paquete de producción (requiere `JWT_SECRET` si `NODE_ENV=production`) |
 
 ## API REST
 
@@ -46,10 +52,15 @@ ADMIN tiene acceso a todas las operaciones.
 |---|---|---|
 | `PORT` | `3000` | Puerto HTTP |
 | `JWT_SECRET` | Secreto de desarrollo | **Obligatorio en producción** (mín. 32 caracteres) |
+| `DATABASE_URL` | (vacío) | PostgreSQL, p. ej. `postgres://usuario:clave@localhost:5432/rutapack`. Vacío: datos en memoria |
+| `RABBITMQ_URL` | (vacío) | RabbitMQ, p. ej. `amqp://usuario:clave@localhost:5672`. Vacío: la API envía los SMS ella misma |
+| `SMS_REINTENTOS` | `3` | Reintentos del proceso de notificaciones antes de mandar el evento a fallidos |
 | `RASTREO_LIMITE_POR_MINUTO` | `30` | Límite de consultas públicas por IP |
 | `FALLA_DNI_PORCENTAJE` | `0` | Simula fallas del servicio de DNI (0–100) |
 | `FALLA_SMS_PORCENTAJE` | `0` | Simula fallas del proveedor de SMS (0–100) |
 | `LATENCIA_DNI_MS` / `LATENCIA_SMS_MS` | `0` | Simula lentitud de cada servicio |
+| `LOG_LEVEL` | `info` | Nivel mínimo de log (`error`, `warn`, `info`, `debug`…) |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | (vacío) | Colector de trazas OTLP/HTTP, p. ej. `http://localhost:4318` |
 
 ## Resiliencia ante servicios externos
 
@@ -70,7 +81,7 @@ Retry (2 reintentos, backoff exponencial)
 | **Retry** | Que una falla momentánea (red, 503) se convierta en error |
 | **Circuit Breaker** | Seguir golpeando un servicio caído; falla rápido y evita caídas en cascada |
 | **Fallback DNI** | Responde "ingrese el nombre manualmente" en vez de un error |
-| **Fallback SMS** | El SMS queda pendiente; el envío se registra igual |
+| **Fallback SMS** | Sin RabbitMQ, el SMS queda pendiente; con RabbitMQ, el evento espera en la cola. El envío se registra igual |
 
 El estado de cada circuito se ve en `GET /health` (`estado: "degradado"` si alguno está abierto).
 
@@ -106,6 +117,196 @@ FALLA_DNI_PORCENTAJE=100 npm run dev
 | Regla de negocio incumplida (clave, persona, pago) | 422 |
 | Demasiadas consultas | 429 |
 
+## Persistencia en PostgreSQL
+
+Con `DATABASE_URL` los envíos se guardan en PostgreSQL (`src/infrastructure/postgres/`); sin ella,
+en memoria (útil para desarrollo y pruebas rápidas). **El dominio y los casos de uso no cambian**:
+solo se agregó otro adaptador del puerto `EnvioRepository`, elegido en la raíz de composición.
+
+| Pieza | Decisión |
+|---|---|
+| **Esquema** | `envios` (datos del envío y la entrega) + `eventos_rastreo` (historial, solo se agregan filas) + `correlativos` |
+| **Migraciones** | Versionadas en `migraciones.ts`, registradas en la tabla `migraciones`; se aplican al arrancar, cada una en su transacción y con un candado para que dos instancias no migren a la vez |
+| **Mapeo** | El agregado expone una **instantánea** de datos planos (patrón Memento). Al leer se reconstruye validando de nuevo los value objects y las transiciones: un registro corrupto no produce un envío inválido |
+| **Concurrencia optimista** | Si dos almaceneros mueven el mismo envío a la vez, la clave `(codigo, orden)` rechaza al segundo con **409** `CONFLICTO_CONCURRENCIA` en lugar de perder un movimiento |
+| **Códigos de rastreo** | Correlativo por agencia y año con un `UPSERT` atómico: no se repiten tras reiniciar ni con peticiones simultáneas |
+| **Dinero** | En céntimos (`integer`), nunca en coma flotante |
+| **Salud** | `GET /health` incluye `baseDatos`; si la base cae responde **503** y Docker marca el contenedor como no saludable |
+
+**Pruebas de integración** (`tests/integracion/`): [Testcontainers](https://testcontainers.com) levanta un
+PostgreSQL 17 real y desechable en Docker. Verifican migraciones, guardado y lectura completos,
+concurrencia, correlativos simultáneos y que un envío **sigue existiendo tras reiniciar la API**.
+
+## Mensajería asíncrona con RabbitMQ
+
+Registrar, mover o entregar un envío **publica un evento**; un proceso aparte (`src/worker/notificaciones.ts`)
+lo consume y envía el SMS. La API ya no espera al proveedor de SMS, y si este o el proceso de
+notificaciones caen, los eventos esperan en la cola sin perderse.
+
+```
+API ──publica──▶ exchange rutapack.eventos (topic) ──▶ cola rutapack.notificaciones ──▶ proceso de notificaciones ──▶ SMS
+                                                                │ falló tras los reintentos
+                                                                ▼
+                                                  cola rutapack.notificaciones.fallidas (revisión manual)
+```
+
+| Evento | Cuándo | SMS a |
+|---|---|---|
+| `EnvioRegistrado` | Se registra en el counter | Destinatario: código para rastrear |
+| `EnvioDisponible` | Queda disponible para recojo | Destinatario: llevar DNI y clave |
+| `EnvioEnReparto` | Sale a reparto a domicilio | Destinatario |
+| `EnvioEntregado` | Se entrega | Remitente: confirmación |
+
+| Garantía | Cómo |
+|---|---|
+| **Durabilidad** | Exchange, colas y mensajes persistentes: sobreviven a un reinicio de RabbitMQ |
+| **Al menos una vez** | El consumidor confirma (`ack`) solo después de enviar el SMS; si se cae a mitad, RabbitMQ lo reentrega |
+| **Idempotencia** | Cada evento tiene un `id` único; un evento repetido no envía dos SMS |
+| **Reintentos y cola de fallidos** | Reintentos con espera exponencial; si se agotan, el mensaje va a `rutapack.notificaciones.fallidas` (dead-letter). Un mensaje mal formado va directo ahí |
+| **Control de carga** | `prefetch` de 10 mensajes sin confirmar por consumidor |
+| **Reconexión** | `amqp-connection-manager` reconecta solo; mientras RabbitMQ está caído la API guarda los eventos en memoria y `/health` indica `mensajeria: DESCONECTADA` (estado degradado) |
+| **Privacidad** | Los eventos no llevan clave de recojo ni DNI, solo el celular que necesita el SMS |
+| **Trazas** | La cabecera `traceparent` viaja en el mensaje: en Jaeger se ve una sola traza de la API al proceso de notificaciones |
+
+Sin `RABBITMQ_URL` (desarrollo y pruebas) los eventos se entregan dentro de la misma API (`PublicadorEnProceso`).
+*Mejora futura:* patrón **Outbox** para no perder eventos si la API se reinicia justo mientras RabbitMQ está caído.
+
+**Demostración** (con Docker): abra `http://localhost:15672` (usuario `rutapack`, clave `rutapack-demo`) → *Queues*.
+
+1. `docker compose stop notificaciones` y registre un envío en Swagger: la cola `rutapack.notificaciones` muestra **1** mensaje.
+2. `docker compose start notificaciones`: la cola baja a **0** y `docker compose logs notificaciones` muestra el SMS.
+3. Con `FALLA_SMS_PORCENTAJE=100` el evento termina en `rutapack.notificaciones.fallidas`.
+
+## Observabilidad
+
+Tres señales para diagnosticar una falla sin entrar al servidor (`src/infrastructure/observabilidad/`):
+
+| Señal | Herramienta | Qué aporta |
+|---|---|---|
+| **Logs estructurados** | [pino](https://getpino.io) | Una línea JSON por evento con `nivel`, `mensaje`, `time` y contexto; lista para Loki/ELK |
+| **ID de correlación** | `AsyncLocalStorage` | Cada petición recibe un `X-Correlation-Id` (o reutiliza el del cliente) que aparece en la respuesta y en **todos** sus logs |
+| **Trazas distribuidas** | [OpenTelemetry](https://opentelemetry.io) + Jaeger | Un span por petición y spans hijos para el servicio de DNI y el SMS; continúa la cabecera W3C `traceparent` |
+
+Cada log también lleva `traceId` y `spanId`: desde un log de error se salta a la traza completa en Jaeger.
+
+```json
+{"nivel":"warn","time":"2026-12-02T18:51:21.222Z","servicio":"rutapack","correlationId":"39e50e21-58cb-4ce6-a491-02099f375daa","traceId":"ba673a8a5f8c2de04a692d5f6d9962f0","spanId":"ea81eac115b51297","metodo":"GET","ruta":"/api/rastreo/:codigo","estado":404,"duracionMs":15,"mensaje":"petición atendida"}
+```
+
+**Protección de datos en logs y trazas**
+
+- Se registra la **plantilla** de la ruta (`/api/personas/:dni`), nunca la URL real: no quedan DNI ni códigos.
+- `password`, `token`, `clave`, `claveRecojo` y `authorization` se reemplazan por `[OCULTO]` (redacción de pino).
+- Los celulares de los SMS se enmascaran (`******321`); no se registran cuerpos de petición.
+- Un `X-Correlation-Id` con caracteres fuera de `[A-Za-z0-9-]` se descarta (evita inyección en logs).
+- Los errores 500 guardan el detalle solo en el log; el cliente recibe un mensaje genérico y su ID de correlación.
+
+Niveles: `info` para peticiones exitosas y eventos de negocio (envío registrado, movimiento, entrega),
+`warn` para errores del cliente (4xx) y servicios externos caídos, `error` para fallas del servidor (5xx).
+
+**Ver las trazas** (con Docker): `docker compose up --build` levanta todo, incluido Jaeger. Haga unas
+peticiones en Swagger y abra `http://localhost:16686` → servicio `rutapack-api` → *Find Traces*.
+Un `POST /api/envios` muestra sus spans en la API (PostgreSQL, publicar en RabbitMQ) y en
+`rutapack-notificaciones` (procesar el evento y enviar el SMS).
+
+## Docker
+
+Requiere [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+```bash
+docker compose up --build      # API (3000), notificaciones, PostgreSQL, RabbitMQ (15672) y Jaeger (16686)
+docker compose down            # detiene los contenedores; los datos quedan en los volúmenes
+docker compose down -v         # además borra la base de datos y las colas
+```
+
+El `Dockerfile` es **multi-stage**:
+
+| Etapa | Qué hace |
+|---|---|
+| `dependencias` | Instala todas las dependencias (con caché de capas) |
+| `compilacion` | Ejecuta typecheck y pruebas; si fallan, **la imagen no se construye**. Empaqueta con esbuild |
+| `dependencias-produccion` | Instala solo dependencias de producción |
+| `produccion` | Imagen final mínima (`node:22-alpine`): solo `dist/` y dependencias de producción, usuario sin privilegios, `HEALTHCHECK` |
+
+La misma imagen trae dos programas: `dist/server.js` (API) y `dist/notificaciones.js` (consumidor de RabbitMQ).
+
+Configuración por variables de entorno: copie `.env.example` como `.env`.
+
+## Pruebas de carga con k6
+
+El script `pruebas-carga/rastreo.js` simula personas consultando el **rastreo público** (el endpoint
+sin login, el más expuesto). Antes de empezar registra 20 envíos reales en PostgreSQL, la mitad
+con movimientos, y luego consulta códigos al azar. k6 corre en Docker: no hay que instalarlo.
+
+```bash
+npm run carga:entorno                 # levanta todo (límite anti-scraping desactivado)
+npm run carga                         # perfil completo: hasta 100 usuarios simultáneos, ~3 min
+PERFIL=estres npm run carga           # sube de 50 a 1500 peticiones/s para encontrar el límite
+PERFIL=tasa TASA=800 npm run carga    # mantiene 800 peticiones/s durante 30 s
+```
+
+En PowerShell: `$env:PERFIL="estres"; npm run carga`.
+
+**Umbrales (criterios de aceptación):** p95 < 500 ms, p99 < 1 s, errores < 1 % y checks > 99 %.
+Si no se cumplen, k6 termina con error y el pipeline de CI falla. Los checks verifican además
+que la respuesta corresponda al envío consultado y que **no exponga el DNI**.
+
+**Por qué se desactiva el límite de peticiones:** k6 envía todo desde una sola IP; con el límite
+normal (30 consultas por minuto por IP, contra el scraping) casi todas recibirían 429 y se mediría
+el rate limiter, no el sistema. El ajuste vive en `pruebas-carga/docker-compose.carga.yml` y no
+afecta el despliegue normal.
+
+### Resultados (2 de diciembre de 2026)
+
+Entorno: laptop de desarrollo con Docker Desktop (WSL 2); API, PostgreSQL 17, RabbitMQ, Jaeger y
+k6 en la misma máquina. Una sola instancia de la API (un proceso de Node.js).
+
+| Prueba | Carga | Peticiones | p95 | p99 | Errores | Resultado |
+|---|---|---|---|---|---|---|
+| Perfil completo | 50 → 100 usuarios con pausas de ~1 s | 11 283 (62/s) | **4.1 ms** | 5.5 ms | 0 % | ✅ |
+| Tasa fija | 400 peticiones/s, 30 s | ~12 000 | 4.8 ms | | 0 % | ✅ |
+| Tasa fija | 600 peticiones/s, 30 s | ~18 000 | 6.8 ms | | 0 % | ✅ |
+| Tasa fija | 800 peticiones/s, 30 s | 24 043 | **36.8 ms** | | 0 % | ✅ |
+| Tasa fija | 1000 peticiones/s, 30 s | 27 470 (889/s reales) | 1.35 s | | 0 % | ❌ saturado |
+| Estrés | 50 → 1500 peticiones/s | 71 714 | 1.19 s | 1.39 s | 0 % | ❌ saturado |
+
+**Conclusiones**
+
+- El rastreo público cumple los umbrales con holgura: **p95 de 4 ms con 100 usuarios simultáneos**,
+  más de 100 veces por debajo del límite de 500 ms.
+- **Capacidad de una instancia: ~800 consultas por segundo** con p95 < 50 ms. El techo está en
+  ~890 peticiones/s: desde ahí las peticiones esperan en cola y la latencia sube a más de 1 s.
+- **No hubo ni un error** en ninguna prueba, ni siquiera saturado: el sistema se vuelve lento, pero
+  no falla.
+- El cuello de botella es la CPU del proceso de Node.js (un solo hilo); PostgreSQL apenas se usa.
+  Para escalar: varias instancias de la API detrás de un balanceador (con PostgreSQL y RabbitMQ
+  los envíos y eventos ya no viven en memoria) o caché de respuestas del rastreo.
+- Como referencia, 800 consultas/s equivalen a unos **69 millones de consultas al día**.
+
+## Integración continua (GitHub Actions)
+
+| Workflow | Cuándo | Qué hace |
+|---|---|---|
+| `ci.yml` → **Typecheck y pruebas** | Cada push y PR a `main`/`develop` | `npm ci`, typecheck, pruebas con cobertura mínima del 80 % y reporte como artefacto |
+| `ci.yml` → **Auditoría de dependencias** | Cada push y PR | `npm audit` de dependencias de producción (falla con severidad alta o crítica) |
+| `ci.yml` → **Imagen Docker** | Si pasan las pruebas | Construye la imagen multi-stage, la levanta y verifica `/health` (prueba de humo). En `main` la publica en GitHub Container Registry |
+| `ci.yml` → **Prueba de carga (k6)** | Si pasan las pruebas | Levanta el sistema completo con Docker Compose y corre k6 (perfil corto); falla si p95 ≥ 500 ms o errores ≥ 1 % |
+| `codeql.yml` → **SAST** | Cada push y PR, y semanalmente | Análisis estático de seguridad con CodeQL (`security-extended`) |
+
+Los resultados se ven en la pestaña **Actions** del repositorio y los hallazgos de CodeQL en
+**Security → Code scanning**.
+
+## Métricas DORA
+
+Se calculan con los datos que ya registra GitHub:
+
+| Métrica | Cómo se mide en este proyecto |
+|---|---|
+| **Frecuencia de despliegue** | Releases publicadas en `main` (pestaña *Releases*) e imágenes publicadas en GHCR |
+| **Tiempo de entrega de cambios** | Desde el primer commit de una rama `feature/` hasta el merge del PR en `main` |
+| **Tasa de fallos en cambios** | PRs de `fix/` o reverts respecto al total de PRs integrados |
+| **Tiempo de recuperación** | Desde que el CI de `develop`/`main` falla hasta que vuelve a estar en verde (pestaña *Actions*) |
+
 ## Arquitectura (Clean / Hexagonal)
 
 ```
@@ -116,23 +317,31 @@ src/
     value-objects/        Dinero, Dni, Contacto, Paquete, CodigoRastreo, ClaveRecojo
     errors/               DomainError
   application/            Casos de uso y puertos (interfaces)
-    ports.ts              EnvioRepository, TarifarioRepository, generadores, Reloj
-    use-cases/            RegistrarEnvio, RegistrarMovimiento, EntregarEnvio, ConsultarRastreo
-  infrastructure/         Adaptadores (hoy en memoria; luego PostgreSQL, RabbitMQ, SMS)
+    ports.ts              EnvioRepository, PublicadorEventos, Notificador, generadores, Reloj...
+    eventos.ts            Eventos de envío (EnvioRegistrado, EnvioDisponible, EnvioEnReparto, EnvioEntregado)
+    use-cases/            RegistrarEnvio, RegistrarMovimiento, EntregarEnvio, ConsultarRastreo, NotificarPorSms
+  infrastructure/         Adaptadores: memoria, PostgreSQL, RabbitMQ, servicios externos
     auth/                 JWT y hash de contraseñas (scrypt)
+    resiliencia/          Decoradores con Retry, Circuit Breaker, Timeout y Fallback
+    externos/             Servicios de DNI y SMS simulados
+    observabilidad/       Logger JSON (pino), contexto de correlación y trazas (OpenTelemetry)
+    postgres/             Repositorio de envíos, correlativos y migraciones (PostgreSQL)
+    mensajeria/           Publicador y consumidor de RabbitMQ, topología, publicador en proceso
   api/                    Capa de presentación (Express)
     app.ts                Middleware, rutas, Swagger y manejo de errores
     rutas.ts              Controladores delgados (validan y delegan en casos de uso)
     esquemas.ts           Validación de entrada con Zod
-    middleware/           Autenticación, autorización por rol y errores
+    middleware/           Correlación y trazas, autenticación, autorización por rol y errores
     dependencias.ts       Raíz de composición (único lugar con implementaciones concretas)
-    server.ts             Punto de entrada
+    server.ts             Punto de entrada de la API
+  worker/notificaciones.ts  Punto de entrada del proceso de notificaciones
   demo.ts                 Armado de dependencias para la demo por consola
 tests/
   unit/domain/            Pruebas del dominio
   unit/application/       Pruebas de casos de uso con dobles de prueba
-  unit/infrastructure/    Pruebas de JWT y hash de contraseñas
+  unit/infrastructure/    Pruebas de JWT, contraseñas, resiliencia y observabilidad
   api/                    Pruebas HTTP de extremo a extremo con Supertest
+  integracion/            PostgreSQL y RabbitMQ reales con Testcontainers
   helpers/                Fábricas de datos y RelojFalso
 ```
 
@@ -170,8 +379,15 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 - **Decorator**: `TarifaExpress` envuelve otra estrategia y le agrega el recargo
 - **Factory**: `crearEstrategiaTarifa(servicio)`
 - **Decorator (resiliencia)**: `ConsultaDniResiliente` y `NotificadorResiliente` envuelven a los adaptadores reales
-- **Repository + Ports & Adapters**: `EnvioRepository` / `EnvioRepositoryEnMemoria`
+- **Repository + Ports & Adapters**: `EnvioRepository` con dos adaptadores, `EnvioRepositoryEnMemoria` y `EnvioRepositoryPostgres`
+- **Publicador/Suscriptor (eventos)**: los casos de uso publican `EventoEnvio`; `NotificarPorSms` reacciona, en RabbitMQ o en proceso
+- **Memento**: `Envio.instantanea()` / `Envio.desdeInstantanea()` para persistir el agregado sin acoplar el dominio a la base de datos
 - **Máquina de estados** con tabla de transiciones en `EstadoEnvio`
+
+## Versiones
+
+Ver [CHANGELOG.md](CHANGELOG.md). Cada sprint cierra con una versión en **Releases**:
+`v0.2.0` (Sprint 2) y `v1.0.0` (Sprint 3).
 
 ## Backlog del Sprint 1
 
@@ -192,8 +408,12 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 | 8 | API REST segura: JWT, roles, validación, errores centralizados, Swagger, rate limit | ✅ `src/api/` |
 | 9 | Resiliencia (Retry / Circuit Breaker / Timeout / Fallback) para la API de DNI y el proveedor de SMS | ✅ `src/infrastructure/resiliencia/` |
 
-## Próximos sprints
+## Backlog del Sprint 3 (cierre: 8 de diciembre)
 
-- **Sprint 3 (sem. 11–12)**: PostgreSQL, RabbitMQ (eventos `EnvioRegistrado`, `EnvioDisponible`, `EnvioEntregado`
-  → notificaciones), logs estructurados, OpenTelemetry, `/health`, Docker Compose.
-- **Sprint 4 (sem. 13–14)**: Testcontainers, pruebas de carga con k6 sobre el rastreo, GitHub Actions con SAST.
+| # | Historia | Estado |
+|---|---|---|
+| 10 | CI/CD y contenedores: Dockerfile multi-stage, Docker Compose, GitHub Actions, SAST, DORA | ✅ `Dockerfile`, `.github/workflows/` |
+| 11 | Observabilidad: logs estructurados, ID de correlación y trazas con OpenTelemetry | ✅ `src/infrastructure/observabilidad/` |
+| 12 | Persistencia en PostgreSQL y pruebas de integración con Testcontainers | ✅ `src/infrastructure/postgres/` |
+| 13 | Mensajería asíncrona con RabbitMQ para eventos de envío y notificaciones | ✅ `src/infrastructure/mensajeria/` |
+| 14 | Pruebas de carga con k6 sobre el rastreo público | ✅ `pruebas-carga/` (p95 = 4 ms con 100 usuarios) |

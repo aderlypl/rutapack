@@ -1,4 +1,5 @@
-import type { Notificador, Reloj } from '../../src/application/ports';
+import type { EventoEnvio } from '../../src/application/eventos';
+import type { Notificador, PublicadorEventos, Reloj } from '../../src/application/ports';
 import { Envio, type RegistrarEnvioProps } from '../../src/domain/envio/Envio';
 import { EstadoEnvio } from '../../src/domain/envio/EstadoEnvio';
 import { ClaveRecojo } from '../../src/domain/value-objects/ClaveRecojo';
@@ -71,6 +72,22 @@ export class NotificadorEspia implements Notificador {
 export class NotificadorCaido implements Notificador {
   async enviarSms(): Promise<void> {
     throw new Error('Proveedor de SMS caído');
+  }
+}
+
+/** Doble de prueba (spy): guarda los eventos en vez de enviarlos a RabbitMQ. */
+export class PublicadorEspia implements PublicadorEventos {
+  readonly publicados: EventoEnvio[] = [];
+
+  async publicar(evento: EventoEnvio): Promise<void> {
+    this.publicados.push(evento);
+  }
+}
+
+/** Doble de prueba (stub): la mensajería está caída. */
+export class PublicadorCaido implements PublicadorEventos {
+  async publicar(): Promise<void> {
+    throw new Error('RabbitMQ no disponible');
   }
 }
 

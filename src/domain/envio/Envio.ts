@@ -1,11 +1,11 @@
 import { DomainError } from '../errors/DomainError';
 import type { TipoServicio } from '../tarifa/EstrategiaTarifa';
-import type { ClaveRecojo } from '../value-objects/ClaveRecojo';
-import type { CodigoRastreo } from '../value-objects/CodigoRastreo';
-import type { Contacto, PersonaAutorizada } from '../value-objects/Contacto';
+import { ClaveRecojo } from '../value-objects/ClaveRecojo';
+import { CodigoRastreo } from '../value-objects/CodigoRastreo';
+import { Contacto, type ContactoProps, type PersonaAutorizada } from '../value-objects/Contacto';
 import { Dinero } from '../value-objects/Dinero';
 import { Dni } from '../value-objects/Dni';
-import type { Paquete } from '../value-objects/Paquete';
+import { Paquete, type PaqueteProps } from '../value-objects/Paquete';
 import { EstadoEnvio, puedeTransicionar } from './EstadoEnvio';
 import type { EventoRastreo } from './EventoRastreo';
 
@@ -57,6 +57,38 @@ export interface RegistroEntrega {
   readonly montoCobrado: Dinero;
 }
 
+/**
+ * Estado completo del envío como datos planos (patrón Memento). Permite a la
+ * infraestructura guardarlo en cualquier base de datos sin que el dominio la conozca.
+ */
+export interface InstantaneaEnvio {
+  codigo: string;
+  clave: string;
+  remitente: ContactoProps;
+  destinatario: ContactoProps;
+  autorizado?: { dni: string; nombre: string };
+  agenciaOrigen: string;
+  agenciaDestino: string;
+  paquete: PaqueteProps;
+  servicio: TipoServicio;
+  modalidad: Modalidad;
+  direccionEntrega?: string;
+  formaPago: FormaPago;
+  tarifaCentimos: number;
+  fechaHoraRegistro: Date;
+  fechaEstimadaLlegada: Date;
+  responsable: string;
+  historial: EventoRastreo[];
+  entrega?: {
+    recibidoPorDni: string;
+    recibidoPorNombre: string;
+    esDestinatario: boolean;
+    fechaHora: Date;
+    agente: string;
+    montoCobradoCentimos: number;
+  };
+}
+
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 const CODIGO_AGENCIA = /^[A-Z]{3}$/;
 
@@ -102,6 +134,86 @@ export class Envio {
       throw new DomainError('FECHA_ESTIMADA_INVALIDA', 'La fecha estimada no puede ser anterior al registro');
     }
     return new Envio(props);
+  }
+
+  /**
+   * Reconstruye un envío guardado. Los value objects se vuelven a validar y el
+   * historial se reproduce con las mismas reglas de transición: un registro
+   * corrupto en la base de datos no puede producir un envío inválido.
+   */
+  static desdeInstantanea(datos: InstantaneaEnvio): Envio {
+    const [registro, ...movimientos] = datos.historial;
+    if (registro?.estado !== EstadoEnvio.REGISTRADO) {
+      throw new DomainError('INSTANTANEA_INVALIDA', 'El historial guardado debe empezar en REGISTRADO');
+    }
+    const envio = new Envio({
+      codigo: CodigoRastreo.desde(datos.codigo),
+      clave: ClaveRecojo.crear(datos.clave),
+      remitente: Contacto.crear(datos.remitente),
+      destinatario: Contacto.crear(datos.destinatario),
+      autorizado: datos.autorizado && { dni: Dni.crear(datos.autorizado.dni), nombre: datos.autorizado.nombre },
+      agenciaOrigen: datos.agenciaOrigen,
+      agenciaDestino: datos.agenciaDestino,
+      paquete: Paquete.crear(datos.paquete),
+      servicio: datos.servicio,
+      modalidad: datos.modalidad,
+      direccionEntrega: datos.direccionEntrega,
+      formaPago: datos.formaPago,
+      tarifa: Dinero.deCentimos(datos.tarifaCentimos),
+      fechaHoraRegistro: datos.fechaHoraRegistro,
+      fechaEstimadaLlegada: datos.fechaEstimadaLlegada,
+      responsable: datos.responsable,
+    });
+    for (const evento of movimientos) envio.agregarEvento(evento);
+
+    if (datos.entrega) {
+      if (envio.estado !== EstadoEnvio.ENTREGADO) {
+        throw new DomainError('INSTANTANEA_INVALIDA', 'Hay datos de entrega en un envío no entregado');
+      }
+      const { montoCobradoCentimos, ...entrega } = datos.entrega;
+      envio._entrega = Object.freeze({ ...entrega, montoCobrado: Dinero.deCentimos(montoCobradoCentimos) });
+    }
+    return envio;
+  }
+
+  instantanea(): InstantaneaEnvio {
+    const p = this.props;
+    const contacto = (c: Contacto): ContactoProps => ({ dni: c.dni.valor, nombre: c.nombre, celular: c.celular });
+    const entrega = this._entrega;
+    return {
+      codigo: p.codigo.valor,
+      clave: p.clave.revelar(),
+      remitente: contacto(p.remitente),
+      destinatario: contacto(p.destinatario),
+      ...(p.autorizado && { autorizado: { dni: p.autorizado.dni.valor, nombre: p.autorizado.nombre } }),
+      agenciaOrigen: p.agenciaOrigen,
+      agenciaDestino: p.agenciaDestino,
+      paquete: {
+        tipo: p.paquete.tipo,
+        pesoKg: p.paquete.pesoKg,
+        dimensiones: { ...p.paquete.dimensiones },
+        descripcion: p.paquete.descripcion,
+      },
+      servicio: p.servicio,
+      modalidad: p.modalidad,
+      ...(p.direccionEntrega !== undefined && { direccionEntrega: p.direccionEntrega }),
+      formaPago: p.formaPago,
+      tarifaCentimos: p.tarifa.centimos,
+      fechaHoraRegistro: p.fechaHoraRegistro,
+      fechaEstimadaLlegada: p.fechaEstimadaLlegada,
+      responsable: p.responsable,
+      historial: this._historial.map((e) => ({ ...e })),
+      ...(entrega && {
+        entrega: {
+          recibidoPorDni: entrega.recibidoPorDni,
+          recibidoPorNombre: entrega.recibidoPorNombre,
+          esDestinatario: entrega.esDestinatario,
+          fechaHora: entrega.fechaHora,
+          agente: entrega.agente,
+          montoCobradoCentimos: entrega.montoCobrado.centimos,
+        },
+      }),
+    };
   }
 
   // ---------- Lectura ----------

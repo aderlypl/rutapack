@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+  workflow_dispatch:
+
+# Si llega un push nuevo a la misma rama, se cancela la ejecución anterior.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  calidad:
+    name: Typecheck y pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Verificar tipos
+        run: npm run typecheck
+
+      - name: Pruebas con cobertura
+        run: npm run test:coverage
+
+      - name: Publicar reporte de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura
+          path: coverage/
+          retention-days: 14
+
+  dependencias:
+    name: Auditoría de dependencias
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: npm audit (solo dependencias de producción, severidad alta o crítica)
+        run: npm audit --omit=dev --audit-level=high
+
+  imagen:
+    name: Imagen Docker y prueba de humo
+    runs-on: ubuntu-latest
+    needs: calidad
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Construir imagen (multi-stage)
+        run: docker build -t rutapack-api:${{ github.sha }} .
+
+      - name: Prueba de humo del contenedor
+        run: |
+          docker run -d --name api -p 3000:3000 \
+            -e JWT_SECRET=secreto-de-ci-con-mas-de-32-caracteres-123 \
+            rutapack-api:${{ github.sha }}
+          for i in $(seq 1 20); do
+            if curl -fs http://localhost:3000/health; then echo; echo "API saludable"; exit 0; fi
+            sleep 1
+          done
+          echo "La API no respondió"; docker logs api; exit 1
+
+      - name: Tamaño de la imagen
+        run: docker image ls rutapack-api
+
+      # Solo al integrar en main se publica la imagen en GitHub Container Registry.
+      - name: Publicar imagen en GHCR
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          IMAGEN=ghcr.io/${GITHUB_REPOSITORY,,}
+          echo "${{ secrets.GITHUB_TOKEN }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag rutapack-api:${{ github.sha }} $IMAGEN:${{ github.sha }}
+          docker tag rutapack-api:${{ github.sha }} $IMAGEN:latest
+          docker push $IMAGEN:${{ github.sha }}
+          docker push $IMAGEN:latest
+
+  carga:
+    name: Prueba de carga (k6)
+    runs-on: ubuntu-latest
+    needs: calidad
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Levantar el sistema completo (API, notificaciones, PostgreSQL, RabbitMQ, Jaeger)
+        run: docker compose -f docker-compose.yml -f pruebas-carga/docker-compose.carga.yml up -d --build --wait
+
+      # Falla el pipeline si el rastreo no cumple p95 < 500 ms y errores < 1 %.
+      - name: Prueba de carga del rastreo público
+        run: |
+          docker run --rm -i --network rutapack_default -e BASE_URL=http://api:3000 -e PERFIL=ci grafana/k6:1.8.3 run - < pruebas-carga/rastreo.js
+
+      - name: Logs de los contenedores
+        if: failure()
+        run: docker compose logs --tail 100
+
+      - name: Apagar el sistema
+        if: always()
+        run: docker compose down -v

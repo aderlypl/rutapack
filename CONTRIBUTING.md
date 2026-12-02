@@ -46,6 +46,7 @@ No se hace push directo a `main` ni a `develop`: todo entra por Pull Request.
 - [ ] `npm run typecheck` sin errores.
 - [ ] Respeta la arquitectura: el dominio no importa nada de `application/` ni `infrastructure/`.
 - [ ] Sin código comentado, `console.log` de depuración ni `any`.
+- [ ] El pipeline de CI (GitHub Actions) está en verde en el PR.
 - [ ] Autorrevisada en el PR con la checklist completa.
 - [ ] README actualizado si cambia cómo se usa o se ejecuta el proyecto.
 - [ ] Integrada en `develop`.

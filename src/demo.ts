@@ -1,13 +1,15 @@
 /**
  * Demo por consola del flujo completo (npm run demo).
- * En el Sprint 2 este armado de dependencias pasa a la capa API (Express).
+ * Arma las dependencias a mano, en memoria; la API usa src/api/dependencias.ts.
  */
 import { ConsultarRastreo } from './application/use-cases/ConsultarRastreo';
 import { EntregarEnvio } from './application/use-cases/EntregarEnvio';
+import { NotificarPorSms } from './application/use-cases/NotificarPorSms';
 import { RegistrarEnvio } from './application/use-cases/RegistrarEnvio';
 import { RegistrarMovimiento } from './application/use-cases/RegistrarMovimiento';
 import { EstadoEnvio } from './domain/envio/EstadoEnvio';
 import { NotificadorSimulado } from './infrastructure/externos/ServiciosSimulados';
+import { PublicadorEnProceso } from './infrastructure/mensajeria/PublicadorEnProceso';
 import {
   EnvioRepositoryEnMemoria,
   GeneradorClaveAleatoria,
@@ -18,7 +20,10 @@ import {
 
 const envios = new EnvioRepositoryEnMemoria();
 const reloj = new RelojSistema();
-const sms = new NotificadorSimulado({ probabilidadFalla: 0, latenciaMs: 0 });
+// Los eventos de envío se convierten en SMS dentro del mismo proceso (sin RabbitMQ).
+const eventos = new PublicadorEnProceso([
+  new NotificarPorSms(new NotificadorSimulado({ probabilidadFalla: 0, latenciaMs: 0 })),
+]);
 
 const registrar = new RegistrarEnvio(
   envios,
@@ -26,10 +31,10 @@ const registrar = new RegistrarEnvio(
   new GeneradorCodigoSecuencial(),
   new GeneradorClaveAleatoria(),
   reloj,
-  sms,
+  eventos,
 );
-const mover = new RegistrarMovimiento(envios, reloj, sms);
-const entregar = new EntregarEnvio(envios, reloj);
+const mover = new RegistrarMovimiento(envios, reloj, eventos);
+const entregar = new EntregarEnvio(envios, reloj, eventos);
 const rastrear = new ConsultarRastreo(envios);
 
 const registro = await registrar.ejecutar({

@@ -1,0 +1,106 @@
+# Levantar todo:   docker compose up --build
+#   API:           http://localhost:3000/docs
+#   RabbitMQ:      http://localhost:15672  (usuario rutapack / clave en RABBITMQ_PASSWORD)
+#   Trazas:        http://localhost:16686  (Jaeger)
+# Detener:         docker compose down        (los datos se conservan en los volúmenes)
+# Borrar datos:    docker compose down -v
+#
+# Variables opcionales en un archivo .env junto a este archivo (ver .env.example).
+
+# Nombre fijo del proyecto: la red se llama rutapack_default (la usa la prueba de carga).
+name: rutapack
+
+x-rabbitmq-url: &rabbitmq-url amqp://rutapack:${RABBITMQ_PASSWORD:-rutapack-demo}@rabbitmq:5672
+
+services:
+  api:
+    build: .
+    image: rutapack-api:local
+    container_name: rutapack-api
+    ports:
+      - "${PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      JWT_SECRET: ${JWT_SECRET:-secreto-de-demostracion-cambiar-en-produccion-123}
+      DATABASE_URL: postgres://rutapack:${POSTGRES_PASSWORD:-rutapack-demo}@postgres:5432/rutapack
+      RABBITMQ_URL: *rabbitmq-url
+      RASTREO_LIMITE_POR_MINUTO: ${RASTREO_LIMITE_POR_MINUTO:-30}
+      FALLA_DNI_PORCENTAJE: ${FALLA_DNI_PORCENTAJE:-0}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    depends_on:
+      postgres:
+        condition: service_healthy # la API arranca cuando la base de datos acepta conexiones
+      rabbitmq:
+        condition: service_healthy
+      jaeger:
+        condition: service_started
+    restart: unless-stopped
+
+  # Consume los eventos de RabbitMQ y envía los SMS. Misma imagen, otro programa.
+  notificaciones:
+    image: rutapack-api:local
+    container_name: rutapack-notificaciones
+    command: ["node", "--enable-source-maps", "dist/notificaciones.js"]
+    environment:
+      NODE_ENV: production
+      RABBITMQ_URL: *rabbitmq-url
+      FALLA_SMS_PORCENTAJE: ${FALLA_SMS_PORCENTAJE:-0}
+      SMS_REINTENTOS: ${SMS_REINTENTOS:-3}
+      LOG_LEVEL: ${LOG_LEVEL:-info}
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+    healthcheck:
+      disable: true # no expone HTTP; si se cae, Docker lo reinicia
+    depends_on:
+      api:
+        condition: service_started # la imagen se construye con el servicio api
+      rabbitmq:
+        condition: service_healthy
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17-alpine
+    container_name: rutapack-postgres
+    environment:
+      POSTGRES_DB: rutapack
+      POSTGRES_USER: rutapack
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-rutapack-demo}
+    # Sin puerto publicado: solo la API la usa, dentro de la red de Docker.
+    volumes:
+      - datos-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U rutapack -d rutapack"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  rabbitmq:
+    image: rabbitmq:4-management-alpine
+    container_name: rutapack-rabbitmq
+    hostname: rutapack-rabbitmq # el nombre del nodo debe ser fijo para conservar los mensajes
+    environment:
+      RABBITMQ_DEFAULT_USER: rutapack
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-rutapack-demo}
+    ports:
+      - "15672:15672" # panel de administración (colas, mensajes, consumidores)
+    volumes:
+      - datos-rabbitmq:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # Recibe las trazas de OpenTelemetry (OTLP/HTTP en 4318) y las muestra en su interfaz web.
+  jaeger:
+    image: jaegertracing/jaeger:2.23.0
+    container_name: rutapack-jaeger
+    ports:
+      - "16686:16686"
+    restart: unless-stopped
+
+volumes:
+  datos-postgres:
+  datos-rabbitmq:

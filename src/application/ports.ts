@@ -4,6 +4,7 @@
  * luego PostgreSQL, RabbitMQ, proveedor de SMS, etc. — sin tocar el dominio.
  */
 import type { Envio } from '../domain/envio/Envio';
+import type { EventoEnvio } from './eventos';
 import type { TarifaRuta } from '../domain/tarifa/EstrategiaTarifa';
 import type { Rol, Usuario } from '../domain/usuario/Usuario';
 import type { ClaveRecojo } from '../domain/value-objects/ClaveRecojo';
@@ -49,6 +50,18 @@ export interface ConsultaDni {
 
 export interface Notificador {
   enviarSms(celular: string, mensaje: string): Promise<void>;
+}
+
+// ---------- Mensajería ----------
+
+/** Publica eventos de envío (en RabbitMQ o dentro del mismo proceso). */
+export interface PublicadorEventos {
+  publicar(evento: EventoEnvio): Promise<void>;
+}
+
+/** Reacciona a un evento (por ejemplo, enviando un SMS). */
+export interface ManejadorEvento {
+  manejar(evento: EventoEnvio): Promise<void>;
 }
 
 // ---------- Autenticación ----------
