@@ -1,3 +1,4 @@
+import type { LevelWithSilent } from 'pino';
 import type { OpcionesServicioSimulado } from './dependencias';
 
 export interface Config {
@@ -8,6 +9,18 @@ export interface Config {
   /** Simulación de fallas de servicios externos, para demostrar la resiliencia. */
   servicioDni: OpcionesServicioSimulado;
   servicioSms: OpcionesServicioSimulado;
+  /** Nivel mínimo de log: fatal, error, warn, info, debug, trace o silent. */
+  nivelLog: LevelWithSilent;
+  /** Colector OTLP/HTTP para las trazas (p. ej. http://jaeger:4318). Vacío: no se exportan. */
+  otlpEndpoint: string | undefined;
+}
+
+const NIVELES_LOG: readonly LevelWithSilent[] = ['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'];
+
+function nivelLog(valor: string | undefined): LevelWithSilent {
+  const nivel = NIVELES_LOG.find((n) => n === (valor ?? 'info'));
+  if (!nivel) throw new Error(`LOG_LEVEL inválido: "${valor}" (use ${NIVELES_LOG.join(', ')})`);
+  return nivel;
 }
 
 const SECRETO_DESARROLLO = 'secreto-solo-para-desarrollo-no-usar-en-produccion';
@@ -40,5 +53,7 @@ export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
       probabilidadFalla: porcentaje(env['FALLA_SMS_PORCENTAJE']),
       latenciaMs: Number(env['LATENCIA_SMS_MS'] ?? 0),
     },
+    nivelLog: nivelLog(env['LOG_LEVEL']),
+    otlpEndpoint: env['OTEL_EXPORTER_OTLP_ENDPOINT'] || undefined,
   };
 }
