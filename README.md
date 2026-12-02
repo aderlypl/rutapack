@@ -21,6 +21,8 @@ recojo/entrega validando identidad y clave, y rastreo público por código.
 | `npm run demo` | Ejecuta por consola el flujo completo: registro → movimientos → recojo → rastreo |
 | `npm run dev` | Levanta la API en `http://localhost:3000` con recarga automática |
 | `npm start` | Levanta la API sin recarga automática |
+| `npm run build` | Empaqueta la API para producción en `dist/server.js` (esbuild) |
+| `npm run start:prod` | Ejecuta el paquete de producción (requiere `JWT_SECRET` si `NODE_ENV=production`) |
 
 ## API REST
 
@@ -105,6 +107,49 @@ FALLA_DNI_PORCENTAJE=100 npm run dev
 | Transición de estado no permitida | 409 |
 | Regla de negocio incumplida (clave, persona, pago) | 422 |
 | Demasiadas consultas | 429 |
+
+## Docker
+
+Requiere [Docker Desktop](https://www.docker.com/products/docker-desktop/).
+
+```bash
+docker compose up --build      # construye la imagen y levanta la API en http://localhost:3000
+docker compose down            # detiene y elimina el contenedor
+```
+
+El `Dockerfile` es **multi-stage**:
+
+| Etapa | Qué hace |
+|---|---|
+| `dependencias` | Instala todas las dependencias (con caché de capas) |
+| `compilacion` | Ejecuta typecheck y pruebas; si fallan, **la imagen no se construye**. Empaqueta con esbuild |
+| `dependencias-produccion` | Instala solo dependencias de producción |
+| `produccion` | Imagen final mínima (`node:22-alpine`): solo `dist/` y dependencias de producción, usuario sin privilegios, `HEALTHCHECK` |
+
+Configuración por variables de entorno: copie `.env.example` como `.env`.
+
+## Integración continua (GitHub Actions)
+
+| Workflow | Cuándo | Qué hace |
+|---|---|---|
+| `ci.yml` → **Typecheck y pruebas** | Cada push y PR a `main`/`develop` | `npm ci`, typecheck, pruebas con cobertura mínima del 80 % y reporte como artefacto |
+| `ci.yml` → **Auditoría de dependencias** | Cada push y PR | `npm audit` de dependencias de producción (falla con severidad alta o crítica) |
+| `ci.yml` → **Imagen Docker** | Si pasan las pruebas | Construye la imagen multi-stage, la levanta y verifica `/health` (prueba de humo). En `main` la publica en GitHub Container Registry |
+| `codeql.yml` → **SAST** | Cada push y PR, y semanalmente | Análisis estático de seguridad con CodeQL (`security-extended`) |
+
+Los resultados se ven en la pestaña **Actions** del repositorio y los hallazgos de CodeQL en
+**Security → Code scanning**.
+
+## Métricas DORA
+
+Se calculan con los datos que ya registra GitHub:
+
+| Métrica | Cómo se mide en este proyecto |
+|---|---|
+| **Frecuencia de despliegue** | Releases publicadas en `main` (pestaña *Releases*) e imágenes publicadas en GHCR |
+| **Tiempo de entrega de cambios** | Desde el primer commit de una rama `feature/` hasta el merge del PR en `main` |
+| **Tasa de fallos en cambios** | PRs de `fix/` o reverts respecto al total de PRs integrados |
+| **Tiempo de recuperación** | Desde que el CI de `develop`/`main` falla hasta que vuelve a estar en verde (pestaña *Actions*) |
 
 ## Arquitectura (Clean / Hexagonal)
 
@@ -192,8 +237,12 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 | 8 | API REST segura: JWT, roles, validación, errores centralizados, Swagger, rate limit | ✅ `src/api/` |
 | 9 | Resiliencia (Retry / Circuit Breaker / Timeout / Fallback) para la API de DNI y el proveedor de SMS | ✅ `src/infrastructure/resiliencia/` |
 
-## Próximos sprints
+## Backlog del Sprint 3 (cierre: 8 de diciembre)
 
-- **Sprint 3 (sem. 11–12)**: PostgreSQL, RabbitMQ (eventos `EnvioRegistrado`, `EnvioDisponible`, `EnvioEntregado`
-  → notificaciones), logs estructurados, OpenTelemetry, `/health`, Docker Compose.
-- **Sprint 4 (sem. 13–14)**: Testcontainers, pruebas de carga con k6 sobre el rastreo, GitHub Actions con SAST.
+| # | Historia | Estado |
+|---|---|---|
+| 10 | CI/CD y contenedores: Dockerfile multi-stage, Docker Compose, GitHub Actions, SAST, DORA | ✅ `Dockerfile`, `.github/workflows/` |
+| 11 | Observabilidad: logs estructurados, ID de correlación y trazas con OpenTelemetry | Pendiente |
+| 12 | Persistencia en PostgreSQL y pruebas de integración con Testcontainers | Pendiente |
+| 13 | Mensajería asíncrona con RabbitMQ para eventos de envío y notificaciones | Pendiente |
+| 14 | Pruebas de carga con k6 sobre el rastreo público | Pendiente |
