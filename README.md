@@ -28,8 +28,9 @@ Con la API levantada, la documentación interactiva (Swagger) está en **http://
 
 | Método | Ruta | Acceso | Descripción |
 |---|---|---|---|
-| GET | `/health` | Público | Estado del servicio |
+| GET | `/health` | Público | Estado del servicio y de los circuitos de servicios externos |
 | POST | `/api/auth/login` | Público | Inicia sesión y devuelve un token JWT (8 h) |
+| GET | `/api/personas/{dni}` | COUNTER | Autocompleta el nombre por DNI (con resiliencia) |
 | POST | `/api/envios` | COUNTER | Registra un envío; la agencia de origen es la del usuario |
 | POST | `/api/envios/{codigo}/movimientos` | ALMACEN | Registra un movimiento en la agencia del usuario |
 | POST | `/api/envios/{codigo}/entrega` | COUNTER | Entrega validando DNI y clave de recojo |
@@ -46,6 +47,44 @@ ADMIN tiene acceso a todas las operaciones.
 | `PORT` | `3000` | Puerto HTTP |
 | `JWT_SECRET` | Secreto de desarrollo | **Obligatorio en producción** (mín. 32 caracteres) |
 | `RASTREO_LIMITE_POR_MINUTO` | `30` | Límite de consultas públicas por IP |
+| `FALLA_DNI_PORCENTAJE` | `0` | Simula fallas del servicio de DNI (0–100) |
+| `FALLA_SMS_PORCENTAJE` | `0` | Simula fallas del proveedor de SMS (0–100) |
+| `LATENCIA_DNI_MS` / `LATENCIA_SMS_MS` | `0` | Simula lentitud de cada servicio |
+
+## Resiliencia ante servicios externos
+
+El sistema depende de dos servicios externos: **consulta de DNI** (autocompletar nombres) y
+**proveedor de SMS** (avisos al destinatario). Cada uno se envuelve en un **decorador resiliente**
+(`src/infrastructure/resiliencia/`) con la librería [cockatiel](https://github.com/connor4312/cockatiel):
+
+```
+Retry (2 reintentos, backoff exponencial)
+  └─ Circuit Breaker (se abre tras 5 fallas seguidas, 30 s abierto)
+       └─ Timeout (3 s por intento)
+            └─ llamada real al servicio
+```
+
+| Política | Qué evita |
+|---|---|
+| **Timeout** | Que una llamada lenta deje colgada la petición del counter |
+| **Retry** | Que una falla momentánea (red, 503) se convierta en error |
+| **Circuit Breaker** | Seguir golpeando un servicio caído; falla rápido y evita caídas en cascada |
+| **Fallback DNI** | Responde "ingrese el nombre manualmente" en vez de un error |
+| **Fallback SMS** | El SMS queda pendiente; el envío se registra igual |
+
+El estado de cada circuito se ve en `GET /health` (`estado: "degradado"` si alguno está abierto).
+
+**Demostración en vivo** (Git Bash):
+
+```bash
+FALLA_DNI_PORCENTAJE=100 npm run dev
+```
+
+1. En Swagger, inicie sesión como `counter.aya` y consulte `GET /api/personas/71234567` dos o tres veces:
+   responde `servicioDisponible: false` y en consola aparecen las advertencias.
+2. Abra `http://localhost:3000/health`: `servicioDni` pasa a `ABIERTO` y el estado a `degradado`.
+3. Las siguientes consultas responden al instante (el circuito ya no llama al servicio caído).
+4. Registrar envíos sigue funcionando normalmente.
 
 **Seguridad aplicada (OWASP API Top 10)**
 
@@ -130,6 +169,7 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 - **Strategy**: `EstrategiaTarifa` con `TarifaEstandar` / `TarifaExpress`
 - **Decorator**: `TarifaExpress` envuelve otra estrategia y le agrega el recargo
 - **Factory**: `crearEstrategiaTarifa(servicio)`
+- **Decorator (resiliencia)**: `ConsultaDniResiliente` y `NotificadorResiliente` envuelven a los adaptadores reales
 - **Repository + Ports & Adapters**: `EnvioRepository` / `EnvioRepositoryEnMemoria`
 - **Máquina de estados** con tabla de transiciones en `EstadoEnvio`
 
@@ -150,7 +190,7 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 | # | Historia | Estado |
 |---|---|---|
 | 8 | API REST segura: JWT, roles, validación, errores centralizados, Swagger, rate limit | ✅ `src/api/` |
-| 9 | Resiliencia (Retry / Circuit Breaker / Timeout / Fallback) para la API de DNI y el proveedor de SMS | Pendiente |
+| 9 | Resiliencia (Retry / Circuit Breaker / Timeout / Fallback) para la API de DNI y el proveedor de SMS | ✅ `src/infrastructure/resiliencia/` |
 
 ## Próximos sprints
 
