@@ -1,9 +1,18 @@
-export class NotFoundError extends Error {
+abstract class ErrorAplicacion extends Error {
   readonly code: string;
 
   constructor(code: string, message: string) {
     super(message);
-    this.name = 'NotFoundError';
+    this.name = new.target.name;
     this.code = code;
   }
 }
+
+/** El recurso solicitado no existe (HTTP 404). */
+export class NotFoundError extends ErrorAplicacion {}
+
+/** Falta autenticación o es inválida (HTTP 401). */
+export class NoAutorizadoError extends ErrorAplicacion {}
+
+/** Autenticado, pero sin permiso para la operación (HTTP 403). */
+export class AccesoDenegadoError extends ErrorAplicacion {}

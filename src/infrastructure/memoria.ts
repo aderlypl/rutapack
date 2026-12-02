@@ -7,11 +7,14 @@ import type {
   EnvioRepository,
   GeneradorClaveRecojo,
   GeneradorCodigoRastreo,
+  PasswordHasher,
   Reloj,
   TarifarioRepository,
+  UsuarioRepository,
 } from '../application/ports';
 import type { Envio } from '../domain/envio/Envio';
 import type { TarifaRuta } from '../domain/tarifa/EstrategiaTarifa';
+import { Rol, type Usuario } from '../domain/usuario/Usuario';
 import { ClaveRecojo } from '../domain/value-objects/ClaveRecojo';
 import { CodigoRastreo } from '../domain/value-objects/CodigoRastreo';
 import { Dinero } from '../domain/value-objects/Dinero';
@@ -67,4 +70,28 @@ export class RelojSistema implements Reloj {
   ahora(): Date {
     return new Date();
   }
+}
+
+export class UsuarioRepositoryEnMemoria implements UsuarioRepository {
+  constructor(private readonly usuarios: Usuario[] = []) {}
+
+  async buscarPorUsuario(usuario: string): Promise<Usuario | null> {
+    return this.usuarios.find((u) => u.usuario === usuario) ?? null;
+  }
+}
+
+/** Contraseña de los usuarios de demostración. Solo para desarrollo y pruebas. */
+export const PASSWORD_DEMO = 'rutapack123';
+
+/** Personal de ejemplo: un counter y un almacén por agencia, más un admin. */
+export async function crearUsuariosDemo(hasher: PasswordHasher): Promise<Usuario[]> {
+  const passwordHash = await hasher.hashear(PASSWORD_DEMO);
+  const base: Omit<Usuario, 'passwordHash'>[] = [
+    { id: 'u1', usuario: 'counter.aya', nombre: 'Counter Ayacucho', rol: Rol.COUNTER, agencia: 'AYA' },
+    { id: 'u2', usuario: 'almacen.aya', nombre: 'Almacén Ayacucho', rol: Rol.ALMACEN, agencia: 'AYA' },
+    { id: 'u3', usuario: 'counter.lim', nombre: 'Counter Lima', rol: Rol.COUNTER, agencia: 'LIM' },
+    { id: 'u4', usuario: 'almacen.lim', nombre: 'Almacén Lima', rol: Rol.ALMACEN, agencia: 'LIM' },
+    { id: 'u5', usuario: 'admin', nombre: 'Administrador', rol: Rol.ADMIN, agencia: 'AYA' },
+  ];
+  return base.map((u) => ({ ...u, passwordHash }));
 }
