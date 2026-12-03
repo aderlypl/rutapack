@@ -1,0 +1,37 @@
+# Despliegue en Render (Blueprint): https://render.com/docs/blueprint-spec
+# Render lee este archivo del repositorio y crea la API y la base de datos.
+# Cada merge a main se despliega solo cuando el CI de GitHub Actions termina en verde.
+
+services:
+  - type: web
+    name: rutapack
+    runtime: docker            # usa el Dockerfile multi-stage (typecheck y pruebas incluidos)
+    plan: free
+    region: virginia
+    branch: main
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true    # Render genera un secreto aleatorio; no está en el repositorio
+      - key: DATABASE_URL
+        fromDatabase:
+          name: rutapack-db
+          property: connectionString   # conexión interna, dentro de la red de Render
+      - key: TRUST_PROXY
+        value: "1"             # la petición llega a través del balanceador de Render
+      - key: RASTREO_LIMITE_POR_MINUTO
+        value: "30"
+      - key: LOG_LEVEL
+        value: info
+
+databases:
+  - name: rutapack-db
+    plan: free
+    region: virginia
+    databaseName: rutapack
+    user: rutapack
+    postgresMajorVersion: "17"
+    ipAllowList: []            # sin acceso desde internet: solo la API la usa
