@@ -25,6 +25,12 @@ function rutaDe(req: Request, base: unknown): string {
 }
 
 /**
+ * Rutas que se consultan de forma automática y constante (el healthcheck de Docker cada 15 s):
+ * no se trazan y su log exitoso baja a debug, para no tapar las peticiones reales en Jaeger y en los logs.
+ */
+const RUTAS_DE_SONDEO = new Set(['/health']);
+
+/**
  * Primer middleware de la app: asigna el ID de correlación, abre el span de servidor
  * (continuando la traza del cliente si envía traceparent) y, al terminar la respuesta,
  * registra una línea de acceso con método, ruta, estado y duración.
@@ -34,6 +40,17 @@ export function observarPeticiones(logger: Logger): RequestHandler {
     const correlationId = correlacionDe(req.get(CABECERA_CORRELACION));
     res.setHeader(CABECERA_CORRELACION, correlationId);
     const inicio = performance.now();
+
+    if (RUTAS_DE_SONDEO.has(req.path)) {
+      res.on('finish', () => {
+        const estado = res.statusCode;
+        const nivel = estado >= 500 ? 'error' : estado >= 400 ? 'warn' : 'debug';
+        const datos = { metodo: req.method, ruta: req.path, estado, duracionMs: Math.round(performance.now() - inicio) };
+        ejecutarConContexto({ correlationId }, () => logger[nivel](datos, 'petición atendida'));
+      });
+      ejecutarConContexto({ correlationId }, next);
+      return;
+    }
 
     const padre = propagation.extract(context.active(), req.headers);
     const span = trazador().startSpan(
