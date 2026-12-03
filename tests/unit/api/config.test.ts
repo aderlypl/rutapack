@@ -23,6 +23,13 @@ describe('cargarConfig', () => {
     expect(config.otlpEndpoint).toBe('http://jaeger:4318');
   });
 
+  it('lee cuántos proxies de confianza hay delante (0 por defecto) y rechaza valores inválidos', () => {
+    expect(cargarConfig({}).proxiesDeConfianza).toBe(0);
+    expect(cargarConfig({ TRUST_PROXY: '1' }).proxiesDeConfianza).toBe(1);
+    expect(() => cargarConfig({ TRUST_PROXY: 'true' })).toThrow(/TRUST_PROXY/);
+    expect(() => cargarConfig({ TRUST_PROXY: '-1' })).toThrow(/TRUST_PROXY/);
+  });
+
   it('rechaza un nivel de log desconocido', () => {
     expect(() => cargarConfig({ LOG_LEVEL: 'verbose' })).toThrow(/LOG_LEVEL inválido/);
   });

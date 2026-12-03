@@ -12,10 +12,15 @@ import { crearRutas, type OpcionesRutas } from './rutas';
 export interface OpcionesApp extends OpcionesRutas {
   /** Carpeta con la página pública de rastreo. Por defecto, ./public desde donde se ejecuta. */
   carpetaPublica?: string;
+  /** Proxies de confianza delante de la API (balanceador de la nube). 0: ninguno. */
+  proxiesDeConfianza?: number;
 }
 
 export function crearApp(deps: Dependencias, opciones: OpcionesApp): Express {
   const app = express();
+  // En la nube la petición llega a través del balanceador: sin esto, todos los clientes
+  // tendrían la IP del proxy y compartirían un solo límite de rastreo.
+  if (opciones.proxiesDeConfianza) app.set('trust proxy', opciones.proxiesDeConfianza);
   // Sin logger explícito (pruebas) no se escribe nada.
   const logger = opciones.logger ?? crearLogger({ nivel: 'silent' });
 
