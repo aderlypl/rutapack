@@ -79,6 +79,5 @@ console.table(
     estado: e.estado,
     agencia: e.agencia,
     'fecha y hora (Perú)': horaPeru(e.fechaHora),
-    observacion: e.observacion ?? '',
   })),
 );

@@ -10,10 +10,14 @@ export interface RastreoPublico {
   /** Solo iniciales: la consulta es pública y no debe exponer datos personales. */
   destinatario: string;
   fechaEstimadaLlegada: string;
-  eventos: { estado: string; agencia: string; fechaHora: string; observacion?: string }[];
+  eventos: { estado: string; agencia: string; fechaHora: string }[];
 }
 
-/** Consulta pública (sin login): no expone DNI, celular, clave ni responsables. */
+/**
+ * Consulta pública (sin login): no expone DNI, celular, clave ni responsables.
+ * Tampoco las observaciones: son notas internas (texto libre de los operadores, o del sistema
+ * como "Entregado a <nombre completo>") que pueden contener datos personales.
+ */
 export class ConsultarRastreo {
   constructor(private readonly envios: EnvioRepository) {}
 
@@ -32,7 +36,6 @@ export class ConsultarRastreo {
         estado: e.estado,
         agencia: e.agencia,
         fechaHora: e.fechaHora.toISOString(),
-        observacion: e.observacion,
       })),
     };
   }

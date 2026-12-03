@@ -123,6 +123,8 @@ describe('Casos de uso', () => {
       expect(rastreo.destinatario).toBe('L. P. R.');
       expect(rastreo.eventos).toHaveLength(6);
       expect(rastreo.eventos.map((e) => e.fechaHora)).toEqual([...rastreo.eventos.map((e) => e.fechaHora)].sort());
+      // La observación interna de la entrega ("Entregado a Luis Pérez Rojas") no llega al público.
+      expect(JSON.stringify(rastreo)).not.toMatch(/Luis|Pérez|Rojas/);
     });
 
     it('publica EnvioDisponible solo cuando el envío queda listo para recojo', async () => {
@@ -179,6 +181,21 @@ describe('Casos de uso', () => {
         agencia: 'LIM',
         celularRemitente: '966111222',
       });
+    });
+
+    it('la consulta pública no incluye las observaciones internas de los operadores', async () => {
+      const { codigo } = await registrar.ejecutar(comandoBase);
+      await mover.ejecutar({
+        codigo,
+        estado: EstadoEnvio.EN_ALMACEN_ORIGEN,
+        agencia: 'AYA',
+        responsable: 'operador',
+        observacion: 'Llamar a la Sra. Ana al 966111222 antes de despachar',
+      });
+
+      const rastreo = await rastrear.ejecutar(codigo);
+      expect(rastreo.eventos.every((e) => !('observacion' in e))).toBe(true);
+      expect(JSON.stringify(rastreo)).not.toContain('966111222');
     });
 
     it('la consulta pública no expone DNI, celular ni clave', async () => {
