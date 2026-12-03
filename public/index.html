@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Consulte el estado de su encomienda con el código de rastreo." />
+    <title>Rastreo de envíos — RutaPack</title>
+    <link rel="icon" href="/icono.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/estilos.css" />
+    <script src="/rastreo.js" type="module"></script>
+  </head>
+  <body>
+    <header class="barra">
+      <div class="contenedor barra__fila">
+        <a class="marca" href="/" aria-label="RutaPack, inicio">
+          <svg class="marca__icono" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 3 28 9.5v13L16 29 4 22.5v-13Z" />
+            <path d="M4 9.5 16 16l12-6.5M16 16v13" />
+          </svg>
+          <span>RutaPack</span>
+        </a>
+        <a class="barra__enlace" href="/docs">Acceso del personal (API)</a>
+      </div>
+    </header>
+
+    <main>
+      <section class="portada">
+        <div class="contenedor">
+          <h1>Rastrea tu envío</h1>
+          <p class="portada__texto">Ingresa el código que te dieron en la agencia o que llegó por SMS.</p>
+
+          <form class="buscador" id="buscador" novalidate>
+            <label class="oculto" for="codigo">Código de rastreo</label>
+            <input
+              id="codigo"
+              name="codigo"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              maxlength="20"
+              placeholder="AYA-2026-000245"
+              aria-describedby="codigo-ayuda"
+              required
+            />
+            <button type="submit" id="boton-buscar">Rastrear</button>
+          </form>
+          <p class="portada__ayuda" id="codigo-ayuda">Formato: agencia de origen, año y número, por ejemplo AYA-2026-000245.</p>
+        </div>
+      </section>
+
+      <section class="contenedor resultado" id="resultado" aria-live="polite">
+        <div class="aviso" id="aviso" role="alert" hidden></div>
+
+        <article class="tarjeta" id="tarjeta" hidden>
+          <header class="tarjeta__cabecera">
+            <div>
+              <p class="etiqueta">Código de rastreo</p>
+              <p class="tarjeta__codigo" id="r-codigo"></p>
+            </div>
+            <span class="insignia" id="r-estado"></span>
+          </header>
+
+          <dl class="datos">
+            <div>
+              <dt>Ruta</dt>
+              <dd id="r-ruta"></dd>
+            </div>
+            <div>
+              <dt>Destinatario</dt>
+              <dd id="r-destinatario"></dd>
+            </div>
+            <div>
+              <dt id="r-llegada-titulo">Llegada estimada</dt>
+              <dd id="r-llegada"></dd>
+            </div>
+          </dl>
+
+          <ol class="progreso" id="r-progreso" aria-label="Avance del envío"></ol>
+
+          <h2 class="tarjeta__subtitulo">Historial</h2>
+          <ol class="historial" id="r-historial"></ol>
+        </article>
+      </section>
+    </main>
+
+    <footer class="pie">
+      <div class="contenedor">
+        <p>Por su seguridad, el rastreo público no muestra DNI, teléfonos ni la clave de recojo.</p>
+        <p>RutaPack · Proyecto Final IS-388 Construcción y Evolución de Software · UNSCH</p>
+      </div>
+    </footer>
+  </body>
+</html>
