@@ -22,6 +22,7 @@ recojo/entrega validando identidad y clave, y rastreo público por código.
 | `npm run test:coverage` | Todas las pruebas, incluida integración, con reporte de cobertura (`coverage/index.html`) |
 | `npm run typecheck` | Verifica tipos con TypeScript |
 | `npm run demo` | Ejecuta por consola el flujo completo: registro → movimientos → recojo → rastreo |
+| `npm run demo:api` | Recorre el ciclo completo de un envío contra la API en ejecución, con cada rol (`PAUSA=1` espera Enter entre pasos). Guion de la sustentación en [docs/DEMO.md](docs/DEMO.md) |
 | `npm run dev` | Levanta la API en `http://localhost:3000` con recarga automática |
 | `npm run dev:notificaciones` | Levanta el proceso de notificaciones (requiere `RABBITMQ_URL`) |
 | `npm start` | Levanta la API sin recarga automática |
@@ -200,6 +201,9 @@ Cada log también lleva `traceId` y `spanId`: desde un log de error se salta a l
 - Los celulares de los SMS se enmascaran (`******321`); no se registran cuerpos de petición.
 - Un `X-Correlation-Id` con caracteres fuera de `[A-Za-z0-9-]` se descarta (evita inyección en logs).
 - Los errores 500 guardan el detalle solo en el log; el cliente recibe un mensaje genérico y su ID de correlación.
+
+`GET /health` no genera trazas y su log exitoso es `debug`: Docker lo consulta cada 15 s y, si no,
+taparía las peticiones reales en Jaeger y en los logs.
 
 Niveles: `info` para peticiones exitosas y eventos de negocio (envío registrado, movimiento, entrega),
 `warn` para errores del cliente (4xx) y servicios externos caídos, `error` para fallas del servidor (5xx).
