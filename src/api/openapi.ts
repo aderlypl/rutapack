@@ -27,7 +27,7 @@ export const especificacionOpenApi = {
   openapi: '3.0.3',
   info: {
     title: 'RutaPack API',
-    version: '1.0.0',
+    version: '1.0.1',
     description:
       'Gestión de encomiendas con rastreo. Inicie sesión en /api/auth/login, copie el token y ' +
       'péguelo en "Authorize". Usuarios demo: counter.aya, almacen.aya, counter.lim, almacen.lim, admin ' +
@@ -84,6 +84,7 @@ export const especificacionOpenApi = {
           required: true,
           content: {
             'application/json': {
+              example: { usuario: 'counter.aya', password: 'rutapack123' },
               schema: {
                 type: 'object',
                 required: ['usuario', 'password'],
@@ -129,6 +130,20 @@ export const especificacionOpenApi = {
           required: true,
           content: {
             'application/json': {
+              example: {
+                remitente: { dni: '45678912', nombre: 'Ana Quispe Huamán', celular: '966111222' },
+                destinatario: { dni: '71234567', nombre: 'Luis Pérez Rojas', celular: '987654321' },
+                agenciaDestino: 'LIM',
+                paquete: {
+                  tipo: 'PAQUETE',
+                  pesoKg: 2.3,
+                  dimensiones: { largo: 30, ancho: 20, alto: 10 },
+                  descripcion: 'Ropa',
+                },
+                servicio: 'ESTANDAR',
+                modalidad: 'RECOJO_EN_AGENCIA',
+                formaPago: 'PAGADO',
+              },
               schema: {
                 type: 'object',
                 additionalProperties: false,
@@ -138,7 +153,12 @@ export const especificacionOpenApi = {
                   destinatario: { $ref: '#/components/schemas/Contacto' },
                   autorizado: {
                     type: 'object',
-                    properties: { dni: { type: 'string' }, nombre: { type: 'string' } },
+                    description: 'Opcional: otra persona que puede recoger el envío',
+                    required: ['dni', 'nombre'],
+                    properties: {
+                      dni: { type: 'string', pattern: '^\\d{8}$', example: '40112233' },
+                      nombre: { type: 'string', example: 'Rosa Pérez Rojas' },
+                    },
                   },
                   agenciaDestino: { type: 'string', example: 'LIM' },
                   paquete: {
@@ -160,7 +180,11 @@ export const especificacionOpenApi = {
                   },
                   servicio: { type: 'string', enum: ['ESTANDAR', 'EXPRESS'], default: 'ESTANDAR' },
                   modalidad: { type: 'string', enum: ['RECOJO_EN_AGENCIA', 'ENTREGA_A_DOMICILIO'] },
-                  direccionEntrega: { type: 'string' },
+                  direccionEntrega: {
+                    type: 'string',
+                    description: 'Solo para ENTREGA_A_DOMICILIO',
+                    example: 'Jr. Lima 123, Cercado de Lima',
+                  },
                   formaPago: { type: 'string', enum: ['PAGADO', 'CONTRA_ENTREGA'] },
                 },
               },
@@ -187,6 +211,7 @@ export const especificacionOpenApi = {
           required: true,
           content: {
             'application/json': {
+              example: { estado: 'EN_ALMACEN_ORIGEN', observacion: 'Recibido en el almacén de origen' },
               schema: {
                 type: 'object',
                 required: ['estado'],
@@ -195,7 +220,7 @@ export const especificacionOpenApi = {
                     type: 'string',
                     enum: ['EN_ALMACEN_ORIGEN', 'EN_TRANSITO', 'EN_ALMACEN_DESTINO', 'DISPONIBLE_PARA_RECOJO', 'EN_REPARTO'],
                   },
-                  observacion: { type: 'string' },
+                  observacion: { type: 'string', example: 'Recibido en el almacén de origen' },
                 },
               },
             },
@@ -218,14 +243,20 @@ export const especificacionOpenApi = {
           required: true,
           content: {
             'application/json': {
+              example: { dni: '71234567', nombre: 'Luis Pérez Rojas', clave: '1234' },
               schema: {
                 type: 'object',
                 required: ['dni', 'nombre', 'clave'],
                 properties: {
                   dni: { type: 'string', example: '71234567' },
                   nombre: { type: 'string', example: 'Luis Pérez Rojas' },
-                  clave: { type: 'string', example: '1234' },
-                  montoCobradoSoles: { type: 'number', example: 0 },
+                  clave: {
+                    type: 'string',
+                    pattern: '^\\d{4}$',
+                    description: 'Reemplace por la claveRecojo que devolvió el registro del envío',
+                    example: '1234',
+                  },
+                  montoCobradoSoles: { type: 'number', description: 'Solo en CONTRA_ENTREGA', example: 0 },
                 },
               },
             },
