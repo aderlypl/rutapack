@@ -1,6 +1,6 @@
 {
   "name": "rutapack",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Sistema de gestión de encomiendas con rastreo - Proyecto Final IS-388",
   "type": "module",
@@ -11,6 +11,7 @@
     "test:coverage": "vitest run --coverage",
     "typecheck": "tsc --noEmit",
     "demo": "tsx src/demo.ts",
+    "demo:api": "tsx scripts/demo-api.ts",
     "dev": "tsx watch src/api/server.ts",
     "dev:notificaciones": "tsx watch src/worker/notificaciones.ts",
     "start": "tsx src/api/server.ts",
