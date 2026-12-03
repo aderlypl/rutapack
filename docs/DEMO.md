@@ -10,7 +10,7 @@ qué comando ejecutar y qué decir. Los comandos se ejecutan en PowerShell dentr
 
 - [ ] `git checkout main && git pull` y `docker compose up -d --build --wait`.
 - [ ] Recorrer este guion completo una vez, cronometrando.
-- [ ] Revisar que en GitHub el último pipeline de `main` esté en verde y que la release `v1.0.0` sea la más reciente.
+- [ ] Revisar que en GitHub el último pipeline de `main` esté en verde y que la release más reciente sea la de la sustentación.
 
 ### 30 minutos antes
 
@@ -19,7 +19,7 @@ qué comando ejecutar y qué decir. Los comandos se ejecutan en PowerShell dentr
 - [ ] Ejecutar `npm run demo:api` una vez (calienta la API y deja trazas en Jaeger).
 - [ ] Dejar abiertas estas pestañas, en este orden:
   1. Repositorio en GitHub (pestaña **Code**, con el README)
-  2. `http://localhost:3000/docs` (Swagger)
+  2. `http://localhost:3000/` (página de rastreo) y `http://localhost:3000/docs` (Swagger)
   3. `http://localhost:15672` (RabbitMQ, usuario `rutapack`, clave `rutapack-demo`) → **Queues and Streams**
   4. `http://localhost:16686` (Jaeger)
   5. GitHub → **Actions**
@@ -47,6 +47,8 @@ $env:PAUSA="1"; npm run demo:api
 - Detenerse en el paso de **clave incorrecta**: la regla de negocio la rechaza con **422**.
 - En el rastreo final: "el público ve el historial, pero solo las **iniciales** del destinatario".
 - Al terminar: `Remove-Item Env:PAUSA`.
+- Abrir el enlace **Página** que imprime al final (`http://localhost:3000/?codigo=...`): así lo ve el cliente,
+  con la barra de avance y el historial. Probar también un código inexistente (`AYA-2026-999999`).
 
 ### 3. Swagger y seguridad (2 min) — `/docs`
 
@@ -100,7 +102,7 @@ docker compose stop postgres
 
 - Abrir la última ejecución de **CI** en `main`: typecheck y pruebas (cobertura mínima de 80 %),
   auditoría, imagen Docker con prueba de humo, prueba de carga con k6 y CodeQL.
-- **Qué decir:** "168 pruebas: unitarias, de API y de integración con PostgreSQL y RabbitMQ reales
+- **Qué decir:** "174 pruebas: unitarias, de API y de integración con PostgreSQL y RabbitMQ reales
   (Testcontainers); 93.6 % de cobertura".
 
 ### 8. Rendimiento (opcional, 1 min) — terminal

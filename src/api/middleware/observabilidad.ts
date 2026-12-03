@@ -18,9 +18,10 @@ export function correlacionDe(valor: string | undefined): string {
  * Plantilla de la ruta (/api/personas/:dni), nunca la URL real: así los logs y trazas
  * no guardan DNI ni códigos, y se pueden agrupar por endpoint.
  */
-function rutaDe(req: Request, base: unknown): string {
+function rutaDe(req: Request, base: unknown, estado: number): string {
   const plantilla: unknown = req.route?.path;
-  if (typeof plantilla !== 'string') return '(sin ruta)';
+  // Sin ruta de Express: archivos de la página pública o de Swagger (si respondió bien) o una URL inexistente.
+  if (typeof plantilla !== 'string') return estado < 400 ? '(archivos estáticos)' : '(sin ruta)';
   return `${typeof base === 'string' ? base : req.baseUrl}${plantilla}`;
 }
 
@@ -61,8 +62,8 @@ export function observarPeticiones(logger: Logger): RequestHandler {
     const contextoSpan = trace.setSpan(padre, span);
 
     res.on('finish', () => {
-      const ruta = rutaDe(req, res.locals['baseRuta']);
       const estado = res.statusCode;
+      const ruta = rutaDe(req, res.locals['baseRuta'], estado);
       span.updateName(`${req.method} ${ruta}`);
       span.setAttributes({ 'http.route': ruta, 'http.response.status_code': estado });
       if (estado >= 500) span.setStatus({ code: SpanStatusCode.ERROR });

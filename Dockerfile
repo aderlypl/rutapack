@@ -11,6 +11,7 @@ RUN npm ci --no-audit --no-fund
 FROM dependencias AS compilacion
 COPY tsconfig.json vitest.config.ts ./
 COPY src ./src
+COPY public ./public
 COPY tests ./tests
 RUN npm run typecheck && npm test && npm run build
 
@@ -28,6 +29,7 @@ WORKDIR /app
 
 COPY --from=dependencias-produccion --chown=node:node /app/node_modules ./node_modules
 COPY --from=compilacion --chown=node:node /app/dist ./dist
+COPY --chown=node:node public ./public
 COPY --chown=node:node package.json ./
 
 # No ejecutar como root.

@@ -129,6 +129,14 @@ describe('Logs de cada petición', () => {
     expect(JSON.stringify(lineas)).not.toContain('45678912');
   });
 
+  it('los archivos de la página pública se registran agrupados, sin su URL', async () => {
+    const { app, lineas } = await crearAppObservada();
+    await request(app).get('/?codigo=AYA-2026-000245');
+
+    expect(accesos(lineas)).toEqual([expect.objectContaining({ nivel: 'info', ruta: '(archivos estáticos)', estado: 200 })]);
+    expect(JSON.stringify(lineas)).not.toContain('AYA-2026-000245');
+  });
+
   it('nunca registra contraseñas ni tokens del login', async () => {
     const { app, lineas } = await crearAppObservada();
     const res = await request(app).post('/api/auth/login').send({ usuario: 'counter.aya', password: PASSWORD_DEMO });

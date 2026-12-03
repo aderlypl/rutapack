@@ -27,7 +27,7 @@ export const especificacionOpenApi = {
   openapi: '3.0.3',
   info: {
     title: 'RutaPack API',
-    version: '1.0.1',
+    version: '1.1.0',
     description:
       'Gestión de encomiendas con rastreo. Inicie sesión en /api/auth/login, copie el token y ' +
       'péguelo en "Authorize". Usuarios demo: counter.aya, almacen.aya, counter.lim, almacen.lim, admin ' +
@@ -220,7 +220,11 @@ export const especificacionOpenApi = {
                     type: 'string',
                     enum: ['EN_ALMACEN_ORIGEN', 'EN_TRANSITO', 'EN_ALMACEN_DESTINO', 'DISPONIBLE_PARA_RECOJO', 'EN_REPARTO'],
                   },
-                  observacion: { type: 'string', example: 'Recibido en el almacén de origen' },
+                  observacion: {
+                    type: 'string',
+                    description: 'Nota interna del operador; no se muestra en el rastreo público',
+                    example: 'Recibido en el almacén de origen',
+                  },
                 },
               },
             },

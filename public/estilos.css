@@ -1,0 +1,441 @@
+/* Página pública de rastreo de RutaPack. Sin dependencias externas: funciona sin internet. */
+:root {
+  --azul: #0f4c5c;
+  --azul-oscuro: #0a3540;
+  --naranja: #e36414;
+  --naranja-suave: #f4a259;
+  --fondo: #f5f7f8;
+  --tarjeta: #ffffff;
+  --texto: #1d2b30;
+  --texto-suave: #5b6b70;
+  --borde: #dde4e6;
+  --verde: #2d7d46;
+  --rojo: #b3261e;
+  --radio: 14px;
+  --sombra: 0 8px 28px rgb(15 76 92 / 0.1);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  color: var(--texto);
+  background: var(--fondo);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+main {
+  flex: 1;
+}
+
+.contenedor {
+  width: min(100% - 2rem, 760px);
+  margin-inline: auto;
+}
+
+.oculto {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* ---------- Barra superior ---------- */
+.barra {
+  background: var(--azul-oscuro);
+  color: #fff;
+}
+
+.barra__fila {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 0.9rem;
+}
+
+.marca {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  color: #fff;
+  font-weight: 700;
+  font-size: 1.2rem;
+  text-decoration: none;
+  letter-spacing: 0.01em;
+}
+
+.marca__icono {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: var(--naranja-suave);
+  stroke-width: 2.2;
+  stroke-linejoin: round;
+}
+
+.barra__enlace {
+  color: #cfe3e8;
+  font-size: 0.9rem;
+  text-decoration: none;
+}
+
+.barra__enlace:hover,
+.barra__enlace:focus-visible {
+  color: #fff;
+  text-decoration: underline;
+}
+
+/* ---------- Portada con el buscador ---------- */
+.portada {
+  background: linear-gradient(160deg, var(--azul) 0%, var(--azul-oscuro) 100%);
+  color: #fff;
+  padding: 3rem 0 4.5rem;
+}
+
+.portada h1 {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.8rem, 5vw, 2.6rem);
+}
+
+.portada__texto {
+  margin: 0 0 1.5rem;
+  color: #d6e7eb;
+  font-size: 1.05rem;
+}
+
+.portada__ayuda {
+  margin: 0.7rem 0 0;
+  color: #a9c6cd;
+  font-size: 0.85rem;
+}
+
+.buscador {
+  display: flex;
+  gap: 0.6rem;
+  background: #fff;
+  padding: 0.45rem;
+  border-radius: calc(var(--radio) + 4px);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.2);
+}
+
+.buscador input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  padding: 0.8rem 1rem;
+  font: inherit;
+  font-size: 1.15rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--texto);
+  border-radius: var(--radio);
+  background: transparent;
+}
+
+.buscador input::placeholder {
+  color: #9aa8ac;
+  letter-spacing: 0.04em;
+}
+
+.buscador input:focus-visible {
+  outline: 3px solid var(--naranja-suave);
+  outline-offset: 0;
+}
+
+.buscador button {
+  border: 0;
+  border-radius: var(--radio);
+  padding: 0 1.6rem;
+  font: inherit;
+  font-weight: 700;
+  font-size: 1rem;
+  color: #fff;
+  background: var(--naranja);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.buscador button:hover {
+  background: #c8560f;
+}
+
+.buscador button:focus-visible {
+  outline: 3px solid var(--azul);
+  outline-offset: 2px;
+}
+
+.buscador button:disabled {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+/* ---------- Resultado ---------- */
+.resultado {
+  margin-top: -2.5rem;
+  margin-bottom: 3rem;
+}
+
+.aviso {
+  background: #fff;
+  border-left: 5px solid var(--rojo);
+  border-radius: var(--radio);
+  padding: 1rem 1.2rem;
+  box-shadow: var(--sombra);
+  color: var(--texto);
+}
+
+.aviso strong {
+  display: block;
+  margin-bottom: 0.2rem;
+  color: var(--rojo);
+}
+
+.tarjeta {
+  background: var(--tarjeta);
+  border-radius: var(--radio);
+  box-shadow: var(--sombra);
+  padding: 1.5rem;
+  animation: aparecer 0.25s ease-out;
+}
+
+@keyframes aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tarjeta {
+    animation: none;
+  }
+}
+
+.tarjeta__cabecera {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.etiqueta {
+  margin: 0;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--texto-suave);
+}
+
+.tarjeta__codigo {
+  margin: 0.15rem 0 0;
+  font-size: 1.5rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.03em;
+}
+
+.insignia {
+  display: inline-block;
+  padding: 0.4rem 0.85rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  background: #e3eef1;
+  color: var(--azul);
+}
+
+.insignia--entregado {
+  background: #dcefe2;
+  color: var(--verde);
+}
+
+.insignia--listo {
+  background: #fde8d7;
+  color: #a4440b;
+}
+
+.insignia--devuelto {
+  background: #f9dedc;
+  color: var(--rojo);
+}
+
+.datos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 1rem;
+  margin: 1.4rem 0;
+  padding: 1rem 0;
+  border-block: 1px solid var(--borde);
+}
+
+.datos dt {
+  font-size: 0.8rem;
+  color: var(--texto-suave);
+}
+
+.datos dd {
+  margin: 0.2rem 0 0;
+  font-weight: 600;
+}
+
+/* ---------- Barra de avance ---------- */
+.progreso {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  list-style: none;
+  padding: 0;
+  margin: 0 0 1.6rem;
+  counter-reset: paso;
+}
+
+.progreso li {
+  position: relative;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--texto-suave);
+  padding-top: 2.1rem;
+}
+
+.progreso li::before {
+  content: '';
+  position: absolute;
+  top: 0.45rem;
+  left: 50%;
+  translate: -50% 0;
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid var(--borde);
+  z-index: 1;
+}
+
+.progreso li::after {
+  content: '';
+  position: absolute;
+  top: 0.95rem;
+  left: -50%;
+  width: 100%;
+  height: 3px;
+  background: var(--borde);
+}
+
+.progreso li:first-child::after {
+  display: none;
+}
+
+.progreso li.hecho {
+  color: var(--texto);
+}
+
+.progreso li.hecho::before {
+  background: var(--azul);
+  border-color: var(--azul);
+}
+
+.progreso li.hecho::after {
+  background: var(--azul);
+}
+
+.progreso li.actual {
+  color: var(--texto);
+  font-weight: 700;
+}
+
+.progreso li.actual::before {
+  background: var(--naranja);
+  border-color: var(--naranja);
+  box-shadow: 0 0 0 5px rgb(227 100 20 / 0.18);
+}
+
+.progreso li.actual::after {
+  background: var(--azul);
+}
+
+/* ---------- Historial ---------- */
+.tarjeta__subtitulo {
+  font-size: 1rem;
+  margin: 0 0 0.8rem;
+}
+
+.historial {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.historial li {
+  position: relative;
+  padding: 0 0 1.1rem 1.6rem;
+  border-left: 2px solid var(--borde);
+  margin-left: 0.4rem;
+}
+
+.historial li:last-child {
+  border-left-color: transparent;
+  padding-bottom: 0;
+}
+
+.historial li::before {
+  content: '';
+  position: absolute;
+  left: -0.45rem;
+  top: 0.15rem;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid var(--azul);
+}
+
+.historial li:first-child::before {
+  background: var(--naranja);
+  border-color: var(--naranja);
+}
+
+.historial__estado {
+  font-weight: 700;
+}
+
+.historial__detalle {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--texto-suave);
+  margin-top: 0.15rem;
+}
+
+/* ---------- Pie ---------- */
+.pie {
+  border-top: 1px solid var(--borde);
+  background: #fff;
+  color: var(--texto-suave);
+  font-size: 0.85rem;
+  padding: 1.2rem 0;
+}
+
+.pie p {
+  margin: 0.2rem 0;
+}
+
+@media (max-width: 560px) {
+  .buscador {
+    flex-direction: column;
+  }
+
+  .buscador button {
+    padding: 0.85rem;
+  }
+
+  .progreso li {
+    font-size: 0.68rem;
+  }
+}
