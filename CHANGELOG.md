@@ -3,6 +3,15 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [versionado semántico](https://semver.org/lang/es/).
 
+## [1.2.0] - 2026-12-03
+
+### Agregado
+
+- **Despliegue en Render** con `render.yaml` (Blueprint): la API con el mismo `Dockerfile` y PostgreSQL
+  administrado sin acceso desde internet. Se despliega solo cuando los checks del CI pasan en `main`.
+- Variable `TRUST_PROXY`: detrás del balanceador de la nube el límite del rastreo cuenta la IP real de
+  cada cliente. Con `0` (por defecto) se ignora `X-Forwarded-For`, para que nadie pueda falsear su IP.
+
 ## [1.1.0] - 2026-12-03
 
 ### Agregado

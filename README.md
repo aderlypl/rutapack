@@ -248,6 +248,32 @@ La misma imagen trae dos programas: `dist/server.js` (API) y `dist/notificacione
 
 Configuración por variables de entorno: copie `.env.example` como `.env`.
 
+## Despliegue en la nube (Render)
+
+El sistema está publicado en [Render](https://render.com) con la configuración de
+[`render.yaml`](render.yaml) (Blueprint):
+
+| Pieza | En Render |
+|---|---|
+| API + página de rastreo + Swagger | Servicio web con el mismo `Dockerfile` (el typecheck y las pruebas corren en la construcción) |
+| Base de datos | PostgreSQL 17 administrado, sin acceso desde internet; la API se conecta por la red interna |
+| Secretos | `JWT_SECRET` lo genera Render; no está en el repositorio |
+
+**Despliegue continuo:** cada merge a `main` se despliega automáticamente, pero solo cuando los
+checks de GitHub Actions terminan en verde (`autoDeployTrigger: checksPass`). Render verifica `/health`
+antes de dirigir el tráfico a la nueva versión; si falla, sigue atendiendo la anterior.
+
+Diferencias con Docker Compose, gracias a la arquitectura hexagonal (solo cambian los adaptadores):
+
+- **Sin RabbitMQ:** sin `RABBITMQ_URL` la API usa el publicador en proceso y envía los SMS ella misma.
+- **Sin Jaeger:** sin `OTEL_EXPORTER_OTLP_ENDPOINT` las trazas no se exportan; los logs JSON se ven en
+  la pestaña *Logs* de Render.
+- **`TRUST_PROXY=1`:** la petición llega a través del balanceador; así el límite del rastreo cuenta la IP
+  real de cada cliente y no la del proxy.
+
+El plan gratuito suspende el servicio tras 15 minutos sin tráfico: la primera visita después tarda
+cerca de un minuto en responder.
+
 ## Pruebas de carga con k6
 
 El script `pruebas-carga/rastreo.js` simula personas consultando el **rastreo público** (el endpoint
@@ -318,7 +344,7 @@ Se calculan con los datos que ya registra GitHub:
 
 | Métrica | Cómo se mide en este proyecto |
 |---|---|
-| **Frecuencia de despliegue** | Releases publicadas en `main` (pestaña *Releases*) e imágenes publicadas en GHCR |
+| **Frecuencia de despliegue** | Despliegues en Render (pestaña *Events* del servicio), releases en `main` e imágenes en GHCR |
 | **Tiempo de entrega de cambios** | Desde el primer commit de una rama `feature/` hasta el merge del PR en `main` |
 | **Tasa de fallos en cambios** | PRs de `fix/` o reverts respecto al total de PRs integrados |
 | **Tiempo de recuperación** | Desde que el CI de `develop`/`main` falla hasta que vuelve a estar en verde (pestaña *Actions*) |
@@ -403,7 +429,7 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 ## Versiones
 
 Ver [CHANGELOG.md](CHANGELOG.md). Cada sprint cierra con una versión en **Releases**:
-`v0.2.0` (Sprint 2) y `v1.0.0` (Sprint 3).
+`v0.2.0` (Sprint 2), `v1.0.0` (Sprint 3), `v1.1.0` (página pública) y `v1.2.0` (despliegue en Render).
 
 ## Backlog del Sprint 1
 

@@ -22,6 +22,7 @@ const silencio = () => {};
 async function crearAppDePrueba(
   rastreoLimitePorMinuto = 100,
   opciones: Partial<OpcionesDependencias> = {},
+  proxiesDeConfianza = 0,
 ): Promise<{ app: Express; reloj: RelojFalso }> {
   const reloj = new RelojFalso();
   const deps = await crearDependencias({
@@ -31,7 +32,7 @@ async function crearAppDePrueba(
     mostrarSms: silencio,
     ...opciones,
   });
-  return { app: crearApp(deps, { rastreoLimitePorMinuto }), reloj };
+  return { app: crearApp(deps, { rastreoLimitePorMinuto, proxiesDeConfianza }), reloj };
 }
 
 async function loginComo(app: Express, usuario: string): Promise<Record<string, string>> {
@@ -313,5 +314,24 @@ describe('Límite de peticiones en el rastreo público', () => {
 
     expect(bloqueada.status).toBe(429);
     expect(bloqueada.body.error.codigo).toBe('DEMASIADAS_PETICIONES');
+  });
+
+  it('detrás de un proxy de confianza (nube) cuenta el límite por la IP real de cada cliente', async () => {
+    const { app } = await crearAppDePrueba(1, {}, 1);
+    const codigo = '/api/rastreo/AYA-2026-000001';
+    const desde = (ip: string) => request(app).get(codigo).set('X-Forwarded-For', ip);
+
+    expect((await desde('200.48.1.10')).status).toBe(404);
+    expect((await desde('200.48.1.10')).status).toBe(429);
+    // Otro cliente detrás del mismo proxy no queda bloqueado por el primero.
+    expect((await desde('190.12.7.33')).status).toBe(404);
+  });
+
+  it('sin proxy de confianza ignora X-Forwarded-For (un cliente no puede falsear su IP)', async () => {
+    const { app } = await crearAppDePrueba(1);
+    const codigo = '/api/rastreo/AYA-2026-000001';
+
+    expect((await request(app).get(codigo).set('X-Forwarded-For', '1.1.1.1')).status).toBe(404);
+    expect((await request(app).get(codigo).set('X-Forwarded-For', '2.2.2.2')).status).toBe(429);
   });
 });

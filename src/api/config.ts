@@ -6,6 +6,11 @@ export interface Config {
   jwtSecreto: string;
   /** Consultas de rastreo público permitidas por IP y por minuto. */
   rastreoLimitePorMinuto: number;
+  /**
+   * Proxies de confianza delante de la API (p. ej. 1 en Render). Con 0 se ignora
+   * X-Forwarded-For; con más, la IP del cliente se toma de esa cabecera.
+   */
+  proxiesDeConfianza: number;
   /** Simulación de fallas de servicios externos, para demostrar la resiliencia. */
   servicioDni: OpcionesServicioSimulado;
   servicioSms: OpcionesServicioSimulado;
@@ -37,6 +42,14 @@ export function porcentaje(valor: string | undefined): number {
   return numero / 100;
 }
 
+export function proxiesDeConfianza(valor: string | undefined): number {
+  const numero = Number(valor ?? 0);
+  if (!Number.isInteger(numero) || numero < 0) {
+    throw new Error(`TRUST_PROXY inválido: "${valor}" (número de proxies delante de la API, 0 o más)`);
+  }
+  return numero;
+}
+
 export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const produccion = env['NODE_ENV'] === 'production';
   const jwtSecreto = env['JWT_SECRET'] ?? (produccion ? '' : SECRETO_DESARROLLO);
@@ -49,6 +62,7 @@ export function cargarConfig(env: NodeJS.ProcessEnv = process.env): Config {
     puerto: Number(env['PORT'] ?? 3000),
     jwtSecreto,
     rastreoLimitePorMinuto: Number(env['RASTREO_LIMITE_POR_MINUTO'] ?? 30),
+    proxiesDeConfianza: proxiesDeConfianza(env['TRUST_PROXY']),
     servicioDni: {
       probabilidadFalla: porcentaje(env['FALLA_DNI_PORCENTAJE']),
       latenciaMs: Number(env['LATENCIA_DNI_MS'] ?? 0),
