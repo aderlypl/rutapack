@@ -93,13 +93,13 @@ describe('ID de correlación', () => {
 describe('Logs de cada petición', () => {
   it('registra método, ruta, estado y duración con el mismo ID de correlación de la respuesta', async () => {
     const { app, lineas } = await crearAppObservada();
-    const res = await request(app).get('/health');
+    const res = await request(app).post('/api/auth/login').send({ usuario: 'counter.aya', password: PASSWORD_DEMO });
 
     expect(accesos(lineas)).toEqual([
       expect.objectContaining({
         nivel: 'info',
-        metodo: 'GET',
-        ruta: '/health',
+        metodo: 'POST',
+        ruta: '/api/auth/login',
         estado: 200,
         duracionMs: expect.any(Number),
         correlationId: res.headers['x-correlation-id'],
@@ -127,6 +127,14 @@ describe('Logs de cada petición', () => {
       expect.objectContaining({ nivel: 'warn', ruta: '(sin ruta)', estado: 404 }),
     ]);
     expect(JSON.stringify(lineas)).not.toContain('45678912');
+  });
+
+  it('los archivos de la página pública se registran agrupados, sin su URL', async () => {
+    const { app, lineas } = await crearAppObservada();
+    await request(app).get('/?codigo=AYA-2026-000245');
+
+    expect(accesos(lineas)).toEqual([expect.objectContaining({ nivel: 'info', ruta: '(archivos estáticos)', estado: 200 })]);
+    expect(JSON.stringify(lineas)).not.toContain('AYA-2026-000245');
   });
 
   it('nunca registra contraseñas ni tokens del login', async () => {
@@ -206,7 +214,7 @@ describe('Trazas distribuidas', () => {
 
   it('continúa la traza que llega en la cabecera W3C traceparent', async () => {
     const { app } = await crearAppObservada();
-    await request(app).get('/health').set('traceparent', `00-${TRACE_ID}-00f067aa0ba902b7-01`);
+    await request(app).get('/api/rastreo/AYA-2026-999999').set('traceparent', `00-${TRACE_ID}-00f067aa0ba902b7-01`);
 
     expect(exportador.getFinishedSpans()[0]?.spanContext().traceId).toBe(TRACE_ID);
   });
@@ -222,6 +230,16 @@ describe('Trazas distribuidas', () => {
     const dni = spans.find((s) => s.name === 'servicio-dni.consultar');
     expect(dni?.spanContext().traceId).toBe(servidor?.spanContext().traceId);
     expect(JSON.stringify(spans.map((s) => s.attributes))).not.toContain('45678912');
+  });
+
+  it('no traza ni registra como info las consultas de /health (el healthcheck de Docker cada 15 s)', async () => {
+    const { app, lineas } = await crearAppObservada();
+    const res = await request(app).get('/health');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['x-correlation-id']).toMatch(UUID);
+    expect(exportador.getFinishedSpans()).toHaveLength(0);
+    expect(lineas.filter((l) => l['mensaje'] === 'petición atendida')).toHaveLength(0);
   });
 
   it('marca el span con error cuando la respuesta es 5xx', async () => {

@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import swaggerUi from 'swagger-ui-express';
@@ -8,7 +9,12 @@ import { observarPeticiones } from './middleware/observabilidad';
 import { especificacionOpenApi } from './openapi';
 import { crearRutas, type OpcionesRutas } from './rutas';
 
-export function crearApp(deps: Dependencias, opciones: OpcionesRutas): Express {
+export interface OpcionesApp extends OpcionesRutas {
+  /** Carpeta con la página pública de rastreo. Por defecto, ./public desde donde se ejecuta. */
+  carpetaPublica?: string;
+}
+
+export function crearApp(deps: Dependencias, opciones: OpcionesApp): Express {
   const app = express();
   // Sin logger explícito (pruebas) no se escribe nada.
   const logger = opciones.logger ?? crearLogger({ nivel: 'silent' });
@@ -23,6 +29,8 @@ export function crearApp(deps: Dependencias, opciones: OpcionesRutas): Express {
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(especificacionOpenApi));
 
   app.use(helmet());
+  // Página pública de rastreo (HTML, CSS y JS propios): recibe la CSP estricta de helmet.
+  app.use(express.static(opciones.carpetaPublica ?? resolve('public'), { maxAge: '1h' }));
   app.use(express.json({ limit: '50kb' }));
 
   // Sigue "ok" aunque un servicio externo falle (opera degradado gracias al fallback);

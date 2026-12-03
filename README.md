@@ -22,11 +22,24 @@ recojo/entrega validando identidad y clave, y rastreo público por código.
 | `npm run test:coverage` | Todas las pruebas, incluida integración, con reporte de cobertura (`coverage/index.html`) |
 | `npm run typecheck` | Verifica tipos con TypeScript |
 | `npm run demo` | Ejecuta por consola el flujo completo: registro → movimientos → recojo → rastreo |
+| `npm run demo:api` | Recorre el ciclo completo de un envío contra la API en ejecución, con cada rol (`PAUSA=1` espera Enter entre pasos). Guion de la sustentación en [docs/DEMO.md](docs/DEMO.md) |
 | `npm run dev` | Levanta la API en `http://localhost:3000` con recarga automática |
 | `npm run dev:notificaciones` | Levanta el proceso de notificaciones (requiere `RABBITMQ_URL`) |
 | `npm start` | Levanta la API sin recarga automática |
 | `npm run build` | Empaqueta la API para producción en `dist/server.js` (esbuild) |
 | `npm run start:prod` | Ejecuta el paquete de producción (requiere `JWT_SECRET` si `NODE_ENV=production`) |
+
+## Página pública de rastreo
+
+En **http://localhost:3000/** cualquier persona ingresa su código y ve el estado del envío, una barra
+de avance y el historial con fecha, hora y agencia. También acepta enlaces directos, por ejemplo
+`http://localhost:3000/?codigo=AYA-2026-000001` (útil para incluir en el SMS).
+
+- HTML, CSS y JavaScript propios en `public/`, sin frameworks ni recursos externos: funciona sin internet.
+- Se sirve con la misma CSP estricta de helmet (sin scripts en línea) y consume `GET /api/rastreo/{codigo}`.
+- Todo dato de la API se inserta como texto (`textContent`), nunca como HTML, para evitar XSS.
+- Muestra solo lo que ya es público: iniciales del destinatario, estados, agencias y fechas. Las
+  observaciones de los operadores son notas internas y no se publican.
 
 ## API REST
 
@@ -40,7 +53,7 @@ Con la API levantada, la documentación interactiva (Swagger) está en **http://
 | POST | `/api/envios` | COUNTER | Registra un envío; la agencia de origen es la del usuario |
 | POST | `/api/envios/{codigo}/movimientos` | ALMACEN | Registra un movimiento en la agencia del usuario |
 | POST | `/api/envios/{codigo}/entrega` | COUNTER | Entrega validando DNI y clave de recojo |
-| GET | `/api/rastreo/{codigo}` | Público (30 consultas/min por IP) | Historial de rastreo sin datos personales |
+| GET | `/api/rastreo/{codigo}` | Público (30 consultas/min por IP) | Historial de rastreo sin datos personales ni observaciones internas |
 
 ADMIN tiene acceso a todas las operaciones.
 
@@ -200,6 +213,9 @@ Cada log también lleva `traceId` y `spanId`: desde un log de error se salta a l
 - Los celulares de los SMS se enmascaran (`******321`); no se registran cuerpos de petición.
 - Un `X-Correlation-Id` con caracteres fuera de `[A-Za-z0-9-]` se descarta (evita inyección en logs).
 - Los errores 500 guardan el detalle solo en el log; el cliente recibe un mensaje genérico y su ID de correlación.
+
+`GET /health` no genera trazas y su log exitoso es `debug`: Docker lo consulta cada 15 s y, si no,
+taparía las peticiones reales en Jaeger y en los logs.
 
 Niveles: `info` para peticiones exitosas y eventos de negocio (envío registrado, movimiento, entrega),
 `warn` para errores del cliente (4xx) y servicios externos caídos, `error` para fallas del servidor (5xx).
@@ -371,7 +387,7 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 | Contra entrega: no se entrega sin cobrar flete + almacenaje | `Envio.montoPorCobrar` |
 | 7 días gratis en agencia; luego S/ 2 por día | `Envio.calcularAlmacenaje` |
 | Devolución al remitente tras 30 días sin recoger | `Envio.devolver` |
-| Rastreo público sin datos personales (solo iniciales) | `ConsultarRastreo` |
+| Rastreo público sin datos personales (solo iniciales) ni observaciones internas | `ConsultarRastreo` |
 
 ## Patrones de diseño usados
 
@@ -417,3 +433,4 @@ Ver [CHANGELOG.md](CHANGELOG.md). Cada sprint cierra con una versión en **Relea
 | 12 | Persistencia en PostgreSQL y pruebas de integración con Testcontainers | ✅ `src/infrastructure/postgres/` |
 | 13 | Mensajería asíncrona con RabbitMQ para eventos de envío y notificaciones | ✅ `src/infrastructure/mensajeria/` |
 | 14 | Pruebas de carga con k6 sobre el rastreo público | ✅ `pruebas-carga/` (p95 = 4 ms con 100 usuarios) |
+| 15 | Página pública de rastreo para el cliente | ✅ `public/` |

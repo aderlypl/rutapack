@@ -18,11 +18,18 @@ export function correlacionDe(valor: string | undefined): string {
  * Plantilla de la ruta (/api/personas/:dni), nunca la URL real: así los logs y trazas
  * no guardan DNI ni códigos, y se pueden agrupar por endpoint.
  */
-function rutaDe(req: Request, base: unknown): string {
+function rutaDe(req: Request, base: unknown, estado: number): string {
   const plantilla: unknown = req.route?.path;
-  if (typeof plantilla !== 'string') return '(sin ruta)';
+  // Sin ruta de Express: archivos de la página pública o de Swagger (si respondió bien) o una URL inexistente.
+  if (typeof plantilla !== 'string') return estado < 400 ? '(archivos estáticos)' : '(sin ruta)';
   return `${typeof base === 'string' ? base : req.baseUrl}${plantilla}`;
 }
+
+/**
+ * Rutas que se consultan de forma automática y constante (el healthcheck de Docker cada 15 s):
+ * no se trazan y su log exitoso baja a debug, para no tapar las peticiones reales en Jaeger y en los logs.
+ */
+const RUTAS_DE_SONDEO = new Set(['/health']);
 
 /**
  * Primer middleware de la app: asigna el ID de correlación, abre el span de servidor
@@ -35,6 +42,17 @@ export function observarPeticiones(logger: Logger): RequestHandler {
     res.setHeader(CABECERA_CORRELACION, correlationId);
     const inicio = performance.now();
 
+    if (RUTAS_DE_SONDEO.has(req.path)) {
+      res.on('finish', () => {
+        const estado = res.statusCode;
+        const nivel = estado >= 500 ? 'error' : estado >= 400 ? 'warn' : 'debug';
+        const datos = { metodo: req.method, ruta: req.path, estado, duracionMs: Math.round(performance.now() - inicio) };
+        ejecutarConContexto({ correlationId }, () => logger[nivel](datos, 'petición atendida'));
+      });
+      ejecutarConContexto({ correlationId }, next);
+      return;
+    }
+
     const padre = propagation.extract(context.active(), req.headers);
     const span = trazador().startSpan(
       req.method,
@@ -44,8 +62,8 @@ export function observarPeticiones(logger: Logger): RequestHandler {
     const contextoSpan = trace.setSpan(padre, span);
 
     res.on('finish', () => {
-      const ruta = rutaDe(req, res.locals['baseRuta']);
       const estado = res.statusCode;
+      const ruta = rutaDe(req, res.locals['baseRuta'], estado);
       span.updateName(`${req.method} ${ruta}`);
       span.setAttributes({ 'http.route': ruta, 'http.response.status_code': estado });
       if (estado >= 500) span.setStatus({ code: SpanStatusCode.ERROR });

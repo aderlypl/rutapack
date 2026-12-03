@@ -3,7 +3,37 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [versionado semántico](https://semver.org/lang/es/).
 
-## [1.0.0] - 2026-12-08
+## [1.1.0] - 2026-12-03
+
+### Agregado
+
+- **Página pública de rastreo** en `/`: el cliente ingresa su código y ve el estado, una barra de
+  avance y el historial. Acepta enlaces directos (`/?codigo=...`). HTML, CSS y JS propios, servidos con
+  la CSP estricta de helmet y sin recursos externos.
+
+### Corregido
+
+- **Privacidad:** el rastreo público ya no devuelve las observaciones de los eventos. La de la entrega
+  incluía el nombre completo de quien recibió ("Entregado a ..."), y las de los operadores son texto libre.
+
+## [1.0.1] - 2026-12-03
+
+Preparación de la sustentación.
+
+### Agregado
+
+- `npm run demo:api`: recorre el ciclo completo de un envío contra la API en ejecución, con cada rol,
+  un intento de entrega con clave incorrecta y el rastreo final.
+- Guion de la demostración en `docs/DEMO.md`, con plan B y preguntas probables.
+
+### Corregido
+
+- Swagger: cada operación trae un ejemplo completo que la API acepta. Antes, el ejemplo generado de
+  `POST /api/envios` incluía `autorizado.dni: "string"` y respondía 400. Una prueba verifica que los
+  ejemplos pasen la misma validación que la API.
+- `GET /health` ya no genera trazas ni logs `info`: el healthcheck de Docker tapaba las peticiones reales en Jaeger.
+
+## [1.0.0] - 2026-12-02
 
 Cierre del Sprint 3: el sistema queda listo para operar con base de datos, mensajería,
 observabilidad y entrega continua.
