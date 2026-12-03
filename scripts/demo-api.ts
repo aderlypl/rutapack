@@ -175,6 +175,7 @@ async function main(): Promise<void> {
   await mostrarRastreo(codigo);
 
   console.log(`\n${verde('✔ Demo completa.')} Para ver más:`);
+  console.log(`   Página:   ${BASE_URL}/?codigo=${codigo}  (rastreo público, como lo ve el cliente)`);
   console.log(`   Trazas:   http://localhost:16686  → servicio rutapack-api → POST /api/envios`);
   console.log(`   Colas:    http://localhost:15672  → Queues and Streams`);
   console.log(`   SMS:      docker compose logs notificaciones`);
