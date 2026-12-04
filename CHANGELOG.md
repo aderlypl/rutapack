@@ -3,6 +3,13 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [versionado semántico](https://semver.org/lang/es/).
 
+## [1.2.1] - 2026-12-03
+
+### Corregido
+
+- Render pone dos proxies delante de la API: `TRUST_PROXY` pasa de `1` a `2` en `render.yaml` para que el
+  límite del rastreo cuente la IP real del cliente (con `1` se contaba la de un nodo intermedio).
+
 ## [1.2.0] - 2026-12-03
 
 ### Agregado

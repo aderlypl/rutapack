@@ -268,8 +268,9 @@ Diferencias con Docker Compose, gracias a la arquitectura hexagonal (solo cambia
 - **Sin RabbitMQ:** sin `RABBITMQ_URL` la API usa el publicador en proceso y envía los SMS ella misma.
 - **Sin Jaeger:** sin `OTEL_EXPORTER_OTLP_ENDPOINT` las trazas no se exportan; los logs JSON se ven en
   la pestaña *Logs* de Render.
-- **`TRUST_PROXY=1`:** la petición llega a través del balanceador; así el límite del rastreo cuenta la IP
-  real de cada cliente y no la del proxy.
+- **`TRUST_PROXY=2`:** la petición pasa por dos proxies de Render (borde y balanceador); así el límite del
+  rastreo cuenta la IP real de cada cliente y no la de un nodo intermedio. Se verificó en producción: con `1`
+  peticiones seguidas del mismo cliente caían en contadores distintos.
 
 El plan gratuito suspende el servicio tras 15 minutos sin tráfico: la primera visita después tarda
 cerca de un minuto en responder.
