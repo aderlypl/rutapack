@@ -3,6 +3,14 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [versionado semántico](https://semver.org/lang/es/).
 
+## [1.2.2] - 2026-12-03
+
+### Seguridad
+
+- **Inyección en registros (CodeQL, CWE-117):** el SMS simulado reemplaza los saltos de línea y demás
+  caracteres de control del mensaje. Un evento falsificado en la cola ya no puede inventar líneas falsas
+  en el registro.
+
 ## [1.2.1] - 2026-12-03
 
 ### Corregido
