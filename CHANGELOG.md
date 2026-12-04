@@ -3,6 +3,14 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [versionado semántico](https://semver.org/lang/es/).
 
+## [1.3.1] - 2026-12-04
+
+### Corregido
+
+- Panel del personal: al registrar un envío nuevo (o al cambiar el código a mano), las pestañas de movimiento y
+  entrega seguían mostrando el estado del envío consultado antes, junto al código nuevo. Ahora se borra lo
+  consultado al cambiar el código, para no mezclar datos de dos envíos.
+
 ## [1.3.0] - 2026-12-04
 
 ### Agregado
