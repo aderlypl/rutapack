@@ -3,6 +3,14 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [versionado semántico](https://semver.org/lang/es/).
 
+## [1.2.3] - 2026-12-03
+
+### Seguridad
+
+- Completa la corrección de la inyección en registros: la versión 1.2.2 saneaba solo el mensaje, pero el
+  celular también viene del evento y sus últimos dígitos quedan visibles al enmascararlo. Ahora se sanea la
+  línea completa, y los saltos de línea se eliminan con la forma que reconoce CodeQL (`/\n|\r/g`).
+
 ## [1.2.2] - 2026-12-03
 
 ### Seguridad
