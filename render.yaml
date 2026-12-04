@@ -21,7 +21,7 @@ services:
           name: rutapack-db
           property: connectionString   # conexión interna, dentro de la red de Render
       - key: TRUST_PROXY
-        value: "1"             # la petición llega a través del balanceador de Render
+        value: "2"             # la petición pasa por dos proxies de Render (borde y balanceador)
       - key: RASTREO_LIMITE_POR_MINUTO
         value: "30"
       - key: LOG_LEVEL
