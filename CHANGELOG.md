@@ -3,6 +3,15 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [versionado semántico](https://semver.org/lang/es/).
 
+## [1.2.3] - 2026-12-03
+
+### Seguridad
+
+- Los saltos de línea del SMS simulado se eliminan con la forma que reconoce el análisis de CodeQL
+  (`/
+|/g`); la versión 1.2.2 ya los neutralizaba, pero CodeQL no detectaba la protección y la alerta
+  seguía abierta.
+
 ## [1.2.2] - 2026-12-03
 
 ### Seguridad

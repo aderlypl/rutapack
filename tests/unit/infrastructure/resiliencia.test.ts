@@ -132,6 +132,6 @@ describe('Servicios simulados', () => {
 
     expect(lineas).toHaveLength(1);
     expect(lineas[0]).not.toMatch(/[\u0000-\u001f\u007f]/);
-    expect(lineas[0]).toBe('[SMS → ******321] envío AYA-2026-000001 [SMS → 999******] mensaje falso  fin [31m');
+    expect(lineas[0]).toBe('[SMS → ******321] envío AYA-2026-000001[SMS → 999******] mensaje falso fin [31m');
   });
 });

@@ -70,5 +70,7 @@ export class NotificadorSimulado extends ServicioSimulado implements Notificador
  * inyectar líneas falsas en el registro (CWE-117).
  */
 function sinCaracteresDeControl(texto: string): string {
-  return texto.replace(/[\u0000-\u001f\u007f]/g, ' ');
+  // Primero se eliminan los saltos de línea con la forma que reconoce CodeQL;
+  // luego, cualquier otro carácter de control (tabulaciones, secuencias de color...).
+  return texto.replace(/\n|\r/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ');
 }
