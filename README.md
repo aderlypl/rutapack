@@ -5,6 +5,21 @@ Proyecto Final del curso **IS-388 Construcción y Evolución de Software** (UNSC
 Registro de envíos entre agencias, movimientos logísticos con fecha y hora,
 recojo/entrega validando identidad y clave, y rastreo público por código.
 
+## Sistema en línea
+
+| | |
+|---|---|
+| 🌐 **Rastreo público** | https://rutapack.onrender.com |
+| 📘 **API (Swagger)** | https://rutapack.onrender.com/docs |
+| ❤️ **Estado** | https://rutapack.onrender.com/health |
+
+Usuarios de demostración: `counter.aya`, `almacen.aya`, `counter.lim`, `almacen.lim` y `admin`,
+con la contraseña `rutapack123`. Para probarlo: en Swagger, `POST /api/auth/login` → copiar el token →
+**Authorize** → registrar un envío → abrir su código en la página de rastreo.
+
+> Plan gratuito de Render: tras 15 minutos sin tráfico el servicio se suspende y la primera visita
+> tarda cerca de un minuto. Detalles en [Despliegue en la nube](#despliegue-en-la-nube-render).
+
 ## Requisitos
 
 - Node.js 22 o superior
