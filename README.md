@@ -10,12 +10,13 @@ recojo/entrega validando identidad y clave, y rastreo público por código.
 | | |
 |---|---|
 | 🌐 **Rastreo público** | https://rutapack.onrender.com |
+| 🧑‍💼 **Panel del personal** | https://rutapack.onrender.com/panel |
 | 📘 **API (Swagger)** | https://rutapack.onrender.com/docs |
 | ❤️ **Estado** | https://rutapack.onrender.com/health |
 
 Usuarios de demostración: `counter.aya`, `almacen.aya`, `counter.lim`, `almacen.lim` y `admin`,
-con la contraseña `rutapack123`. Para probarlo: en Swagger, `POST /api/auth/login` → copiar el token →
-**Authorize** → registrar un envío → abrir su código en la página de rastreo.
+con la contraseña `rutapack123`. Para probarlo: en el **panel**, ingrese como `counter.aya` → **Llenar con
+datos de ejemplo** → **Registrar envío** → **Ver como cliente**. Lo mismo puede hacerse desde Swagger.
 
 > Plan gratuito de Render: tras 15 minutos sin tráfico el servicio se suspende y la primera visita
 > tarda cerca de un minuto. Detalles en [Despliegue en la nube](#despliegue-en-la-nube-render).
@@ -55,6 +56,24 @@ de avance y el historial con fecha, hora y agencia. También acepta enlaces dire
 - Todo dato de la API se inserta como texto (`textContent`), nunca como HTML, para evitar XSS.
 - Muestra solo lo que ya es público: iniciales del destinatario, estados, agencias y fechas. Las
   observaciones de los operadores son notas internas y no se publican.
+- Si la respuesta tarda más de 3 segundos (el servidor gratuito de la nube está despertando), avisa
+  que la primera consulta puede tardar hasta un minuto, en lugar de parecer colgada.
+
+## Panel del personal
+
+En **http://localhost:3000/panel** el personal de las agencias opera el sistema sin usar Swagger:
+
+| Rol | Operaciones en el panel |
+|---|---|
+| Counter (`counter.aya`, `counter.lim`) | **Registrar envío** (el nombre se completa con la consulta de DNI; si el servicio falla, se escribe a mano) y **Entregar envío** validando DNI y clave |
+| Almacén (`almacen.aya`, `almacen.lim`) | **Registrar movimiento**: consulta el estado actual y ofrece solo los pasos siguientes válidos |
+| Administrador (`admin`) | Las tres operaciones |
+
+- Usa la misma API REST que Swagger (`/api/auth/login`, `/api/personas`, `/api/envios/...`). No agrega
+  lógica de negocio: los errores de la API (400, 403, 409, 422) se muestran tal cual, con el campo marcado.
+- El panel solo oculta lo que no corresponde al rol; los permisos los valida el servidor (JWT y roles).
+- El token se guarda en `sessionStorage`: se borra al cerrar la pestaña. Misma CSP estricta y uso de
+  `textContent` que la página de rastreo (`public/panel.html`, `panel.js`, `panel.css` y `comun.js`).
 
 ## API REST
 
@@ -446,7 +465,8 @@ REGISTRADO → EN_ALMACEN_ORIGEN → EN_TRANSITO → EN_ALMACEN_DESTINO ─┬�
 ## Versiones
 
 Ver [CHANGELOG.md](CHANGELOG.md). Cada sprint cierra con una versión en **Releases**:
-`v0.2.0` (Sprint 2), `v1.0.0` (Sprint 3), `v1.1.0` (página pública) y `v1.2.0` (despliegue en Render).
+`v0.2.0` (Sprint 2), `v1.0.0` (Sprint 3), `v1.1.0` (página pública), `v1.2.0` (despliegue en Render) y
+`v1.3.0` (panel del personal).
 
 ## Backlog del Sprint 1
 
@@ -477,3 +497,4 @@ Ver [CHANGELOG.md](CHANGELOG.md). Cada sprint cierra con una versión en **Relea
 | 13 | Mensajería asíncrona con RabbitMQ para eventos de envío y notificaciones | ✅ `src/infrastructure/mensajeria/` |
 | 14 | Pruebas de carga con k6 sobre el rastreo público | ✅ `pruebas-carga/` (p95 = 4 ms con 100 usuarios) |
 | 15 | Página pública de rastreo para el cliente | ✅ `public/` |
+| 16 | Panel web del personal (counter y almacén) sobre la API | ✅ `public/panel.html` |

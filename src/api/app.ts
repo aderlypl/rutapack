@@ -34,8 +34,9 @@ export function crearApp(deps: Dependencias, opciones: OpcionesApp): Express {
   app.use('/docs', swaggerUi.serve, swaggerUi.setup(especificacionOpenApi));
 
   app.use(helmet());
-  // Página pública de rastreo (HTML, CSS y JS propios): recibe la CSP estricta de helmet.
-  app.use(express.static(opciones.carpetaPublica ?? resolve('public'), { maxAge: '1h' }));
+  // Páginas propias (rastreo público en "/" y panel del personal en "/panel"): reciben la CSP
+  // estricta de helmet. `extensions` permite abrir /panel sin escribir ".html".
+  app.use(express.static(opciones.carpetaPublica ?? resolve('public'), { maxAge: '1h', extensions: ['html'] }));
   app.use(express.json({ limit: '50kb' }));
 
   // Sigue "ok" aunque un servicio externo falle (opera degradado gracias al fallback);
