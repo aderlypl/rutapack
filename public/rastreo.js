@@ -1,20 +1,18 @@
 // Página pública de rastreo: consulta GET /api/rastreo/{codigo} y muestra el avance y el historial.
 // Todo el texto se inserta con textContent (nunca innerHTML): nada que venga de la API se interpreta como HTML.
 
-const FORMATO = /^[A-Z]{3}-\d{4}-\d{6}$/;
-
-const AGENCIAS = { AYA: 'Ayacucho', LIM: 'Lima', CUS: 'Cusco' };
-
-const ESTADOS = {
-  REGISTRADO: 'Registrado en agencia',
-  EN_ALMACEN_ORIGEN: 'En almacén de origen',
-  EN_TRANSITO: 'En tránsito',
-  EN_ALMACEN_DESTINO: 'En almacén de destino',
-  DISPONIBLE_PARA_RECOJO: 'Listo para recoger',
-  EN_REPARTO: 'En reparto',
-  ENTREGADO: 'Entregado',
-  DEVUELTO: 'Devuelto al remitente',
-};
+import {
+  $,
+  FORMATO_CODIGO,
+  TEXTO_DESPERTANDO,
+  agencia,
+  claseInsignia,
+  fecha,
+  fechaHora,
+  nombreEstado,
+  normalizarCodigo,
+  pedir,
+} from './comun.js';
 
 /** Paso de la barra de avance (0 a 4) que corresponde a cada estado. */
 const PASO = {
@@ -27,20 +25,6 @@ const PASO = {
   ENTREGADO: 4,
   DEVUELTO: 4,
 };
-
-const fechaHora = new Intl.DateTimeFormat('es-PE', {
-  dateStyle: 'medium',
-  timeStyle: 'short',
-  timeZone: 'America/Lima',
-});
-const fecha = new Intl.DateTimeFormat('es-PE', { dateStyle: 'full', timeZone: 'America/Lima' });
-
-const $ = (id) => document.getElementById(id);
-const agencia = (codigo) => (AGENCIAS[codigo] ? `${AGENCIAS[codigo]} (${codigo})` : codigo);
-
-function normalizar(texto) {
-  return texto.trim().toUpperCase().replace(/\s+/g, '');
-}
 
 function mostrarAviso(titulo, detalle) {
   const aviso = $('aviso');
@@ -83,7 +67,7 @@ function pintarHistorial(eventos) {
       const li = document.createElement('li');
       const estado = document.createElement('span');
       estado.className = 'historial__estado';
-      estado.textContent = ESTADOS[evento.estado] ?? evento.estado;
+      estado.textContent = nombreEstado(evento.estado);
       const detalle = document.createElement('span');
       detalle.className = 'historial__detalle';
       detalle.textContent = `${fechaHora.format(new Date(evento.fechaHora))} · ${agencia(evento.agencia)}`;
@@ -93,18 +77,11 @@ function pintarHistorial(eventos) {
   );
 }
 
-function claseInsignia(estado) {
-  if (estado === 'ENTREGADO') return 'insignia insignia--entregado';
-  if (estado === 'DISPONIBLE_PARA_RECOJO' || estado === 'EN_REPARTO') return 'insignia insignia--listo';
-  if (estado === 'DEVUELTO') return 'insignia insignia--devuelto';
-  return 'insignia';
-}
-
 function mostrarEnvio(envio) {
   $('aviso').hidden = true;
   $('r-codigo').textContent = envio.codigo;
   const insignia = $('r-estado');
-  insignia.textContent = ESTADOS[envio.estado] ?? envio.estado;
+  insignia.textContent = nombreEstado(envio.estado);
   insignia.className = claseInsignia(envio.estado);
   $('r-ruta').textContent = `${agencia(envio.origen)} → ${agencia(envio.destino)}`;
   $('r-destinatario').textContent = envio.destinatario;
@@ -124,26 +101,27 @@ function mostrarEnvio(envio) {
 }
 
 async function rastrear(codigo) {
-  if (!FORMATO.test(codigo)) {
+  if (!FORMATO_CODIGO.test(codigo)) {
     mostrarAviso('Revise el código.', ' Debe tener el formato AAA-AAAA-NNNNNN, por ejemplo AYA-2026-000245.');
     return;
   }
 
   const boton = $('boton-buscar');
+  const espera = $('espera');
   boton.disabled = true;
   boton.textContent = 'Buscando…';
   try {
-    const respuesta = await fetch(`/api/rastreo/${encodeURIComponent(codigo)}`, {
-      headers: { Accept: 'application/json' },
+    const { ok, status, cuerpo } = await pedir(`/api/rastreo/${encodeURIComponent(codigo)}`, {}, () => {
+      espera.textContent = TEXTO_DESPERTANDO;
+      espera.hidden = false;
     });
-    const cuerpo = await respuesta.json().catch(() => ({}));
 
-    if (respuesta.ok) {
+    if (ok) {
       mostrarEnvio(cuerpo);
       history.replaceState(null, '', `?codigo=${encodeURIComponent(codigo)}`);
-    } else if (respuesta.status === 404) {
+    } else if (status === 404) {
       mostrarAviso('No encontramos ese envío.', ` Verifique el código ${codigo} o consulte en su agencia.`);
-    } else if (respuesta.status === 429) {
+    } else if (status === 429) {
       mostrarAviso('Demasiadas consultas.', ' Por seguridad, espere un minuto antes de volver a intentar.');
     } else {
       mostrarAviso('No se pudo consultar el envío.', ` ${cuerpo?.error?.mensaje ?? 'Intente nuevamente en unos minutos.'}`);
@@ -151,6 +129,7 @@ async function rastrear(codigo) {
   } catch {
     mostrarAviso('Sin conexión con el servidor.', ' Revise su conexión e intente nuevamente.');
   } finally {
+    espera.hidden = true;
     boton.disabled = false;
     boton.textContent = 'Rastrear';
   }
@@ -161,14 +140,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   $('buscador').addEventListener('submit', (evento) => {
     evento.preventDefault();
-    entrada.value = normalizar(entrada.value);
+    entrada.value = normalizarCodigo(entrada.value);
     rastrear(entrada.value);
   });
 
   // Enlace directo: /?codigo=AYA-2026-000245 (por ejemplo, desde el SMS).
   const enlace = new URLSearchParams(location.search).get('codigo');
   if (enlace) {
-    entrada.value = normalizar(enlace);
+    entrada.value = normalizarCodigo(enlace);
     rastrear(entrada.value);
   } else {
     entrada.focus();

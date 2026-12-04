@@ -163,6 +163,18 @@ describe('API REST', () => {
       expect(res.status).toBe(400);
     });
 
+    it('explica en español también los errores de validación genéricos', async () => {
+      const res = await request(app)
+        .post('/api/envios')
+        .set(como('counter.aya'))
+        .send({ ...ENVIO_VALIDO, remitente: { ...ENVIO_VALIDO.remitente, nombre: 'A' }, agenciaOrigen: 'CUS' });
+      expect(res.status).toBe(400);
+      const mensajes = res.body.error.detalles.map((d: { mensaje: string }) => d.mensaje).join(' | ');
+      expect(mensajes).toMatch(/Demasiado pequeño/);
+      expect(mensajes).toMatch(/Llave desconocida: "agenciaOrigen"/);
+      expect(mensajes).not.toMatch(/Too small|Unrecognized/);
+    });
+
     it('responde 400 si el cuerpo no es JSON válido', async () => {
       const res = await request(app)
         .post('/api/envios')

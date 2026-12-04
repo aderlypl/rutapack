@@ -55,3 +55,41 @@ describe('Página pública de rastreo', () => {
     expect(res.body.error.codigo).toBe('RUTA_NO_ENCONTRADA');
   });
 });
+
+describe('Panel del personal', () => {
+  it('se sirve en /panel (sin ".html") con el formulario de inicio de sesión', async () => {
+    const res = await request(app).get('/panel');
+
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toMatch(/text\/html/);
+    expect(res.text).toContain('id="form-ingreso"');
+    expect(res.text).toMatch(/autocomplete="current-password"/);
+  });
+
+  it('tampoco tiene código en línea: sus scripts y estilos son archivos propios bajo la misma CSP', async () => {
+    const res = await request(app).get('/panel');
+
+    expect(res.headers['content-security-policy']).toContain("script-src 'self'");
+    expect(res.text).toMatch(/<script src="\/panel\.js" type="module"><\/script>/);
+    expect(res.text).not.toMatch(/<script>(?!<\/script>)/);
+    expect(res.text).not.toMatch(/\son[a-z]+="/);
+
+    for (const archivo of ['/panel.js', '/comun.js', '/panel.css']) {
+      const recurso = await request(app).get(archivo);
+      expect(recurso.status, archivo).toBe(200);
+    }
+  });
+
+  it('el JavaScript de las páginas nunca inserta HTML (todo va con textContent)', async () => {
+    for (const archivo of ['/panel.js', '/comun.js', '/rastreo.js']) {
+      const js = (await request(app).get(archivo)).text;
+      expect(js, archivo).not.toMatch(/\.(innerHTML|outerHTML)\s*[+]?=|insertAdjacentHTML\(|document\.write\(/);
+    }
+  });
+
+  it('la página de rastreo enlaza al panel del personal', async () => {
+    const html = (await request(app).get('/')).text;
+
+    expect(html).toContain('href="/panel"');
+  });
+});

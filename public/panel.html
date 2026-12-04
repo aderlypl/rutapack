@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>Panel del personal — RutaPack</title>
+    <link rel="icon" href="/icono.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="/estilos.css" />
+    <link rel="stylesheet" href="/panel.css" />
+    <script src="/panel.js" type="module"></script>
+  </head>
+  <body class="panel">
+    <header class="barra">
+      <div class="contenedor contenedor--ancho barra__fila">
+        <a class="marca" href="/panel" aria-label="RutaPack, panel del personal">
+          <svg class="marca__icono" viewBox="0 0 32 32" aria-hidden="true">
+            <path d="M16 3 28 9.5v13L16 29 4 22.5v-13Z" />
+            <path d="M4 9.5 16 16l12-6.5M16 16v13" />
+          </svg>
+          <span>RutaPack</span>
+          <span class="marca__sufijo">Personal</span>
+        </a>
+        <div class="barra__acciones">
+          <div class="sesion" id="sesion" hidden>
+            <span class="sesion__nombre" id="sesion-nombre"></span>
+            <span class="sesion__rol" id="sesion-rol"></span>
+            <button type="button" class="boton boton--claro" id="boton-salir">Cerrar sesión</button>
+          </div>
+          <a class="barra__enlace" href="/">Rastreo público</a>
+          <a class="barra__enlace" href="/docs">API</a>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <!-- ===================== Inicio de sesión ===================== -->
+      <section class="contenedor ingreso" id="vista-ingreso" aria-labelledby="titulo-ingreso">
+        <div class="tarjeta">
+          <h1 id="titulo-ingreso">Acceso del personal</h1>
+          <p class="texto-suave">Counter y almacén de las agencias. Los clientes rastrean sin cuenta en la página pública.</p>
+
+          <form id="form-ingreso" class="formulario" novalidate>
+            <label class="campo">
+              <span>Usuario</span>
+              <input name="usuario" id="ingreso-usuario" autocomplete="username" autocapitalize="none" spellcheck="false" required />
+            </label>
+            <label class="campo">
+              <span>Contraseña</span>
+              <input name="password" id="ingreso-password" type="password" autocomplete="current-password" required />
+            </label>
+            <div class="aviso" id="ingreso-aviso" role="alert" hidden></div>
+            <p class="espera espera--clara" id="ingreso-espera" role="status" hidden></p>
+            <button type="submit" class="boton boton--principal" id="boton-ingresar">Ingresar</button>
+          </form>
+
+          <details class="demo">
+            <summary>Usuarios de demostración</summary>
+            <p>Contraseña de todos: <code>rutapack123</code>. Toque un usuario para llenarlo.</p>
+            <ul class="demo__lista" id="demo-usuarios">
+              <li><button type="button" data-usuario="counter.aya">counter.aya</button> Counter de Ayacucho</li>
+              <li><button type="button" data-usuario="almacen.aya">almacen.aya</button> Almacén de Ayacucho</li>
+              <li><button type="button" data-usuario="almacen.lim">almacen.lim</button> Almacén de Lima</li>
+              <li><button type="button" data-usuario="counter.lim">counter.lim</button> Counter de Lima</li>
+              <li><button type="button" data-usuario="admin">admin</button> Todas las operaciones</li>
+            </ul>
+          </details>
+        </div>
+      </section>
+
+      <!-- ===================== Panel ===================== -->
+      <section class="contenedor contenedor--ancho trabajo" id="vista-panel" hidden>
+        <div class="pestanas" role="tablist" aria-label="Operaciones">
+          <button type="button" role="tab" class="pestana" id="tab-registrar" aria-controls="p-registrar" data-roles="COUNTER ADMIN">
+            Registrar envío
+          </button>
+          <button type="button" role="tab" class="pestana" id="tab-movimiento" aria-controls="p-movimiento" data-roles="ALMACEN ADMIN">
+            Registrar movimiento
+          </button>
+          <button type="button" role="tab" class="pestana" id="tab-entrega" aria-controls="p-entrega" data-roles="COUNTER ADMIN">
+            Entregar envío
+          </button>
+        </div>
+        <p class="nota">Solo se muestran las operaciones de su rol. Los permisos los valida el servidor en cada petición.</p>
+
+        <!-- ---------- Registrar envío ---------- -->
+        <section class="tarjeta" role="tabpanel" id="p-registrar" aria-labelledby="tab-registrar" hidden>
+          <div class="tarjeta__titulo">
+            <h2>Registrar envío</h2>
+            <button type="button" class="boton boton--secundario" id="boton-ejemplo">Llenar con datos de ejemplo</button>
+          </div>
+
+          <form id="form-registrar" class="formulario" novalidate>
+            <div class="grupos">
+              <fieldset class="grupo">
+                <legend>Remitente</legend>
+                <label class="campo">
+                  <span>DNI</span>
+                  <input id="rem-dni" inputmode="numeric" maxlength="8" autocomplete="off" required />
+                </label>
+                <p class="ayuda" id="rem-dni-estado" aria-live="polite"></p>
+                <label class="campo">
+                  <span>Nombre completo</span>
+                  <input id="rem-nombre" autocomplete="off" required />
+                </label>
+                <label class="campo">
+                  <span>Celular</span>
+                  <input id="rem-celular" inputmode="tel" maxlength="9" autocomplete="off" placeholder="9xxxxxxxx" required />
+                </label>
+              </fieldset>
+
+              <fieldset class="grupo">
+                <legend>Destinatario</legend>
+                <label class="campo">
+                  <span>DNI</span>
+                  <input id="des-dni" inputmode="numeric" maxlength="8" autocomplete="off" required />
+                </label>
+                <p class="ayuda" id="des-dni-estado" aria-live="polite"></p>
+                <label class="campo">
+                  <span>Nombre completo</span>
+                  <input id="des-nombre" autocomplete="off" required />
+                </label>
+                <label class="campo">
+                  <span>Celular</span>
+                  <input id="des-celular" inputmode="tel" maxlength="9" autocomplete="off" placeholder="9xxxxxxxx" required />
+                </label>
+                <label class="casilla">
+                  <input type="checkbox" id="con-autorizado" />
+                  <span>Otra persona también puede recoger</span>
+                </label>
+                <div id="autorizado" class="subgrupo" hidden>
+                  <label class="campo">
+                    <span>DNI del autorizado</span>
+                    <input id="aut-dni" inputmode="numeric" maxlength="8" autocomplete="off" />
+                  </label>
+                  <p class="ayuda" id="aut-dni-estado" aria-live="polite"></p>
+                  <label class="campo">
+                    <span>Nombre del autorizado</span>
+                    <input id="aut-nombre" autocomplete="off" />
+                  </label>
+                </div>
+              </fieldset>
+
+              <fieldset class="grupo">
+                <legend>Paquete</legend>
+                <div class="fila">
+                  <label class="campo">
+                    <span>Tipo</span>
+                    <select id="paq-tipo">
+                      <option value="PAQUETE">Paquete</option>
+                      <option value="SOBRE">Sobre</option>
+                      <option value="CARGA">Carga</option>
+                    </select>
+                  </label>
+                  <label class="campo">
+                    <span>Peso (kg)</span>
+                    <input id="paq-peso" type="number" min="0.01" max="500" step="0.01" required />
+                  </label>
+                </div>
+                <div class="fila fila--3">
+                  <label class="campo">
+                    <span>Largo (cm)</span>
+                    <input id="paq-largo" type="number" min="1" max="300" step="0.1" required />
+                  </label>
+                  <label class="campo">
+                    <span>Ancho (cm)</span>
+                    <input id="paq-ancho" type="number" min="1" max="300" step="0.1" required />
+                  </label>
+                  <label class="campo">
+                    <span>Alto (cm)</span>
+                    <input id="paq-alto" type="number" min="1" max="300" step="0.1" required />
+                  </label>
+                </div>
+                <label class="campo">
+                  <span>Descripción (opcional)</span>
+                  <input id="paq-descripcion" maxlength="200" autocomplete="off" />
+                </label>
+              </fieldset>
+
+              <fieldset class="grupo">
+                <legend>Servicio</legend>
+                <label class="campo">
+                  <span>Agencia de destino</span>
+                  <select id="env-destino" required></select>
+                </label>
+                <div class="fila">
+                  <label class="campo">
+                    <span>Servicio</span>
+                    <select id="env-servicio">
+                      <option value="ESTANDAR">Estándar</option>
+                      <option value="EXPRESS">Express</option>
+                    </select>
+                  </label>
+                  <label class="campo">
+                    <span>Forma de pago</span>
+                    <select id="env-pago">
+                      <option value="PAGADO">Pagado</option>
+                      <option value="CONTRA_ENTREGA">Contra entrega</option>
+                    </select>
+                  </label>
+                </div>
+                <label class="campo">
+                  <span>Modalidad</span>
+                  <select id="env-modalidad">
+                    <option value="RECOJO_EN_AGENCIA">Recojo en agencia</option>
+                    <option value="ENTREGA_A_DOMICILIO">Entrega a domicilio</option>
+                  </select>
+                </label>
+                <label class="campo" id="campo-direccion" hidden>
+                  <span>Dirección de entrega</span>
+                  <input id="env-direccion" maxlength="200" autocomplete="off" />
+                </label>
+              </fieldset>
+            </div>
+
+            <div class="aviso" id="registrar-aviso" role="alert" hidden></div>
+            <div class="acciones">
+              <button type="submit" class="boton boton--principal" id="boton-registrar">Registrar envío</button>
+            </div>
+          </form>
+
+          <div class="exito" id="registrar-exito" hidden>
+            <p class="etiqueta">Envío registrado</p>
+            <p class="exito__codigo" id="ok-codigo"></p>
+            <dl class="datos">
+              <div>
+                <dt>Clave de recojo</dt>
+                <dd class="clave" id="ok-clave"></dd>
+              </div>
+              <div>
+                <dt>Tarifa</dt>
+                <dd id="ok-tarifa"></dd>
+              </div>
+              <div>
+                <dt>Peso facturable</dt>
+                <dd id="ok-peso"></dd>
+              </div>
+              <div>
+                <dt>Llegada estimada</dt>
+                <dd id="ok-llegada"></dd>
+              </div>
+            </dl>
+            <p class="nota">Entregue la clave al remitente: el sistema solo guarda su huella y no la vuelve a mostrar.</p>
+            <div class="acciones">
+              <a class="boton boton--secundario" id="ok-rastreo" target="_blank" rel="noopener">Ver como cliente ↗</a>
+              <button type="button" class="boton boton--principal" id="boton-otro">Registrar otro envío</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ---------- Registrar movimiento ---------- -->
+        <section class="tarjeta" role="tabpanel" id="p-movimiento" aria-labelledby="tab-movimiento" hidden>
+          <div class="tarjeta__titulo">
+            <h2>Registrar movimiento</h2>
+          </div>
+          <form id="form-buscar-mov" class="buscar-envio" novalidate>
+            <label class="campo">
+              <span>Código de rastreo</span>
+              <input id="mov-codigo" class="codigo" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AYA-2026-000245" required />
+            </label>
+            <button type="submit" class="boton boton--secundario">Consultar</button>
+          </form>
+          <div class="estado-envio" id="mov-estado" hidden></div>
+
+          <form id="form-movimiento" class="formulario" novalidate hidden>
+            <label class="campo">
+              <span>Nuevo estado</span>
+              <select id="mov-nuevo" required></select>
+            </label>
+            <label class="campo">
+              <span>Observación interna (opcional)</span>
+              <input id="mov-observacion" maxlength="200" autocomplete="off" />
+            </label>
+            <div class="acciones">
+              <button type="submit" class="boton boton--principal" id="boton-mover">Registrar movimiento</button>
+            </div>
+          </form>
+          <div class="aviso" id="mov-aviso" role="alert" hidden></div>
+          <div class="aviso aviso--ok" id="mov-ok" role="status" hidden></div>
+        </section>
+
+        <!-- ---------- Entregar envío ---------- -->
+        <section class="tarjeta" role="tabpanel" id="p-entrega" aria-labelledby="tab-entrega" hidden>
+          <div class="tarjeta__titulo">
+            <h2>Entregar envío</h2>
+          </div>
+          <form id="form-buscar-ent" class="buscar-envio" novalidate>
+            <label class="campo">
+              <span>Código de rastreo</span>
+              <input id="ent-codigo" class="codigo" maxlength="20" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="AYA-2026-000245" required />
+            </label>
+            <button type="submit" class="boton boton--secundario">Consultar</button>
+          </form>
+          <div class="estado-envio" id="ent-estado" hidden></div>
+
+          <form id="form-entrega" class="formulario" novalidate>
+            <p class="nota">Quien recoge debe ser el destinatario o la persona autorizada, y mostrar la clave de 4 dígitos.</p>
+            <div class="fila">
+              <label class="campo">
+                <span>DNI de quien recoge</span>
+                <input id="ent-dni" inputmode="numeric" maxlength="8" autocomplete="off" required />
+              </label>
+              <label class="campo">
+                <span>Clave de recojo</span>
+                <input id="ent-clave" class="clave" inputmode="numeric" maxlength="4" autocomplete="off" required />
+              </label>
+            </div>
+            <label class="campo">
+              <span>Nombre de quien recoge</span>
+              <input id="ent-nombre" autocomplete="off" required />
+            </label>
+            <label class="campo">
+              <span>Monto cobrado en soles (solo si es contra entrega)</span>
+              <input id="ent-monto" type="number" min="0" step="0.01" />
+            </label>
+            <div class="acciones">
+              <button type="submit" class="boton boton--principal" id="boton-entregar">Registrar entrega</button>
+            </div>
+          </form>
+          <div class="aviso" id="ent-aviso" role="alert" hidden></div>
+          <div class="aviso aviso--ok" id="ent-ok" role="status" hidden></div>
+        </section>
+      </section>
+    </main>
+
+    <footer class="pie">
+      <div class="contenedor contenedor--ancho">
+        <p>La sesión se guarda solo en esta pestaña y se borra al cerrarla.</p>
+        <p>RutaPack · Proyecto Final IS-388 Construcción y Evolución de Software · UNSCH</p>
+      </div>
+    </footer>
+  </body>
+</html>

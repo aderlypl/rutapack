@@ -3,6 +3,21 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [versionado semántico](https://semver.org/lang/es/).
 
+## [1.3.0] - 2026-12-04
+
+### Agregado
+
+- **Panel del personal** en `/panel`: inicio de sesión y, según el rol, registrar envío (con autocompletado
+  del nombre por DNI), registrar movimiento (solo ofrece los pasos válidos desde el estado actual) y entregar
+  validando DNI y clave. Usa la API existente; los permisos los sigue validando el servidor.
+- La página de rastreo enlaza al panel y avisa cuando el servidor de la nube está despertando (respuesta de
+  más de 3 segundos), en lugar de quedarse en "Buscando…" sin explicación.
+
+### Cambiado
+
+- Los mensajes de validación de la API están todos en español (también los genéricos de Zod, como
+  "Demasiado pequeño" o "Llave desconocida").
+
 ## [1.2.3] - 2026-12-03
 
 ### Seguridad
