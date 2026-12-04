@@ -7,8 +7,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ### Corregido
 
-- Render pone dos proxies delante de la API: `TRUST_PROXY` pasa de `1` a `2` en `render.yaml` para que el
-  límite del rastreo cuente la IP real del cliente (con `1` se contaba la de un nodo intermedio).
+- Render pone tres proxies delante de la API (Cloudflare, su nodo de salida y el balanceador): `TRUST_PROXY`
+  pasa a `3` en `render.yaml` para que el límite del rastreo cuente la IP real del cliente. Verificado en
+  producción con la cabecera `RateLimit` (con `1` y `2` se contaba la IP de un nodo intermedio).
 
 ## [1.2.0] - 2026-12-03
 
