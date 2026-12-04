@@ -222,9 +222,19 @@ function llenarDestinos(agenciaUsuario) {
 /** Deja el último código registrado listo en movimiento y entrega (agiliza la atención y la demo). */
 function usarCodigo(codigo) {
   sessionStorage.setItem(CLAVE_ULTIMO, codigo);
-  for (const id of ['mov-codigo', 'ent-codigo']) {
-    if (!$(id).value) $(id).value = codigo;
+  for (const prefijo of ['mov', 'ent']) {
+    if (!$(`${prefijo}-codigo`).value) {
+      $(`${prefijo}-codigo`).value = codigo;
+      olvidarConsulta(prefijo);
+    }
   }
+}
+
+/** Al cambiar el código, se borra lo consultado del envío anterior para no mezclar datos de dos envíos. */
+function olvidarConsulta(prefijo) {
+  ocultar(`${prefijo}-estado`, `${prefijo}-aviso`, `${prefijo}-ok`);
+  if (prefijo === 'mov') $('form-movimiento').hidden = true;
+  else $('form-entrega').hidden = false;
 }
 
 // ----------------------------------------------------------------- inicio de sesión
@@ -573,10 +583,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (envio) $('form-entrega').hidden = envio.estado === 'ENTREGADO' || envio.estado === 'DEVUELTO';
   });
   $('form-entrega').addEventListener('submit', entregar);
-  $('ent-codigo').addEventListener('input', () => {
-    $('form-entrega').hidden = false;
-    $('ent-estado').hidden = true;
-  });
+  for (const prefijo of ['mov', 'ent']) {
+    $(`${prefijo}-codigo`).addEventListener('input', () => olvidarConsulta(prefijo));
+  }
   // Al corregir una casilla marcada con error, se quita la marca.
   document.addEventListener('input', (evento) => {
     if (evento.target.getAttribute?.('aria-invalid') === 'true') evento.target.removeAttribute('aria-invalid');
