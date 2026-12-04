@@ -19,7 +19,7 @@ qué comando ejecutar y qué decir. Los comandos se ejecutan en PowerShell dentr
 - [ ] Ejecutar `npm run demo:api` una vez (calienta la API y deja trazas en Jaeger).
 - [ ] Dejar abiertas estas pestañas, en este orden:
   1. Repositorio en GitHub (pestaña **Code**, con el README)
-  2. `http://localhost:3000/` (página de rastreo) y `http://localhost:3000/docs` (Swagger)
+  2. `http://localhost:3000/panel` (panel del personal), `http://localhost:3000/` (rastreo) y `http://localhost:3000/docs` (Swagger)
   3. `http://localhost:15672` (RabbitMQ, usuario `rutapack`, clave `rutapack-demo`) → **Queues and Streams**
   4. `http://localhost:16686` (Jaeger)
   5. GitHub → **Actions**
@@ -36,27 +36,33 @@ qué comando ejecutar y qué decir. Los comandos se ejecutan en PowerShell dentr
   son adaptadores que se agregaron en el Sprint 3 **sin tocar el dominio**.
 - Mostrar el tablero **RutaPack - Sprints** y la lista de PRs cerrados (#10 a #24): una rama y un PR por historia.
 
-### 2. Flujo completo en un comando (3 min) — terminal
+### 2. Ciclo completo en el panel del personal (4 min) — `/panel`
 
-```powershell
-$env:PAUSA="1"; npm run demo:api
-```
+Abrir `http://localhost:3000/panel` (o `https://rutapack.onrender.com/panel`). En **Usuarios de
+demostración** se toca el usuario y se escribe la contraseña `rutapack123`.
 
-- Avanzar con **Enter** paso a paso explicando cada rol: `counter.aya` registra, `almacen.aya` y
-  `almacen.lim` mueven, `counter.lim` entrega.
-- Detenerse en el paso de **clave incorrecta**: la regla de negocio la rechaza con **422**.
-- En el rastreo final: "el público ve el historial, pero solo las **iniciales** del destinatario".
-- Al terminar: `Remove-Item Env:PAUSA`.
-- Abrir el enlace **Página** que imprime al final (`http://localhost:3000/?codigo=...`): así lo ve el cliente,
-  con la barra de avance y el historial. Probar también un código inexistente (`AYA-2026-999999`).
+1. **`counter.aya`** → **Llenar con datos de ejemplo**: al llenarse el DNI, el nombre se completa solo
+   (consulta de DNI con resiliencia). **Registrar envío** → código, **clave de recojo**, tarifa y llegada.
+   - **Qué decir:** "la clave se muestra una sola vez; el sistema solo guarda su huella".
+   - Tocar **Ver como cliente ↗**: se abre el rastreo público en otra pestaña.
+2. **Cerrar sesión** → **`almacen.aya`**: solo ve **Registrar movimiento**. El código ya está puesto →
+   **Consultar** → el panel ofrece solo el siguiente estado válido. Registrar *En almacén de origen* y *En tránsito*.
+   - **Qué decir:** "el panel oculta lo que no corresponde al rol, pero quien decide es el servidor".
+3. **`almacen.lim`** → *En almacén de destino* → *Listo para recoger*.
+4. **`counter.lim`** → **Entregar envío** → **Consultar** → DNI `71234567`, nombre `Luis Pérez Rojas`:
+   - Primero con una **clave incorrecta** → **422 CLAVE_INCORRECTA** (regla de negocio).
+   - Luego con la clave correcta → "Entregado a Luis Pérez Rojas (el destinatario)".
+5. Volver a la pestaña del cliente y recargar: barra de avance completa e historial con fecha, hora y agencia.
+   Probar también un código inexistente (`AYA-2026-999999`).
 
-### 3. Swagger y seguridad (2 min) — `/docs`
+### 3. Seguridad de la API (2 min) — Swagger `/docs`
 
-- `POST /api/auth/login` → **Try it out** → **Execute** (el ejemplo ya trae `counter.aya`).
+- **Qué decir:** "el panel usa esta misma API; aquí se ve sin interfaz".
 - Sin token, `POST /api/envios` → **401**. Con el token de `almacen.aya` (rol sin permiso) → **403**.
-- Con el token de `counter.aya` → **Execute** con el ejemplo → **201** con código y clave.
 - **Qué decir:** "JWT con roles; la agencia sale del token, no del cuerpo; Zod rechaza campos extra
   (mass assignment); el rastreo público tiene límite de 30 consultas por minuto".
+- Alternativa rápida por consola: `$env:PAUSA="1"; npm run demo:api` recorre el mismo ciclo con cada rol
+  (al terminar: `Remove-Item Env:PAUSA`).
 
 ### 4. Mensajería y tolerancia a fallos (3 min) — terminal + RabbitMQ
 
@@ -81,7 +87,7 @@ docker compose logs notificaciones --tail 5
 docker compose restart api
 ```
 
-- Consultar en Swagger `GET /api/rastreo/{codigo}` con el código del paso 3: **el envío sigue ahí** (PostgreSQL).
+- Recargar la pestaña del rastreo del paso 2: **el envío sigue ahí** (PostgreSQL).
 
 ```powershell
 docker compose stop postgres
@@ -102,8 +108,8 @@ docker compose stop postgres
 
 - Abrir la última ejecución de **CI** en `main`: typecheck y pruebas (cobertura mínima de 80 %),
   auditoría, imagen Docker con prueba de humo, prueba de carga con k6 y CodeQL.
-- **Qué decir:** "174 pruebas: unitarias, de API y de integración con PostgreSQL y RabbitMQ reales
-  (Testcontainers); 93.6 % de cobertura".
+- **Qué decir:** "184 pruebas: unitarias, de API y de integración con PostgreSQL y RabbitMQ reales
+  (Testcontainers); 93.8 % de cobertura".
 
 ### 8. Rendimiento (opcional, 1 min) — terminal
 
@@ -121,7 +127,8 @@ $env:PERFIL="ci"; npm run carga
 |---|---|
 | La API no responde | `docker compose up -d --wait` y esperar los 5 contenedores en verde |
 | Docker Desktop no arranca | Mostrar la evidencia ya generada: Actions en verde, tablas de k6 del README, capturas |
-| `npm run demo:api` falla en un paso | Leer el mensaje rojo (indica el paso y el código HTTP); seguir el flujo a mano en Swagger |
+| `npm run demo:api` falla en un paso | Leer el mensaje rojo (indica el paso y el código HTTP); seguir el flujo a mano en el panel |
+| El panel muestra "Despertando el servidor…" | Es el plan gratuito de Render: esperar (hasta 1 min) mientras se explica el diagrama de arquitectura |
 | Jaeger no muestra la traza | Cambiar *Lookback* a *Last 2 hours*, o ejecutar `npm run demo:api` y volver a buscar |
 | Sin internet | Todo corre local; solo GitHub requiere conexión (usar capturas) |
 

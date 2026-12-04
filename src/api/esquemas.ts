@@ -5,6 +5,9 @@
  */
 import { z } from 'zod';
 
+// Mensajes de validación en español (también los que genera Zod por defecto, p. ej. "Demasiado pequeño").
+z.config(z.locales.es());
+
 const dni = z.string().regex(/^\d{8}$/, 'Debe tener 8 dígitos');
 const nombre = z.string().trim().min(3).max(120);
 const celular = z.string().regex(/^9\d{8}$/, 'Celular de 9 dígitos que empiece en 9');
