@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ConsultaDni, ResultadoConsultaDni } from '../../../src/application/ports';
-import { ConsultaDniSimulada, ServicioExternoError } from '../../../src/infrastructure/externos/ServiciosSimulados';
+import { ConsultaDniSimulada, NotificadorSimulado, ServicioExternoError } from '../../../src/infrastructure/externos/ServiciosSimulados';
 import { ConsultaDniResiliente } from '../../../src/infrastructure/resiliencia/ConsultaDniResiliente';
 import { NotificadorResiliente } from '../../../src/infrastructure/resiliencia/NotificadorResiliente';
 import type { OpcionesResiliencia } from '../../../src/infrastructure/resiliencia/Resiliencia';
@@ -121,5 +121,17 @@ describe('Servicios simulados', () => {
   it('fallan según la probabilidad configurada', async () => {
     const siempreFalla = new ConsultaDniSimulada({ probabilidadFalla: 1, latenciaMs: 0, aleatorio: () => 0.5 });
     await expect(siempreFalla.consultar('71234567')).rejects.toBeInstanceOf(ServicioExternoError);
+  });
+
+  it('el SMS simulado no permite inyectar líneas falsas en el registro (CodeQL: log injection)', async () => {
+    const lineas: string[] = [];
+    const notificador = new NotificadorSimulado({ probabilidadFalla: 0, latenciaMs: 0 }, (texto) => lineas.push(texto));
+
+    // Un evento falsificado en la cola podría traer saltos de línea en el código.
+    await notificador.enviarSms('987654321', 'envío AYA-2026-000001\n[SMS → 999******] mensaje falso\r\tfin\u001b[31m');
+
+    expect(lineas).toHaveLength(1);
+    expect(lineas[0]).not.toMatch(/[\u0000-\u001f\u007f]/);
+    expect(lineas[0]).toBe('[SMS → ******321] envío AYA-2026-000001 [SMS → 999******] mensaje falso  fin [31m');
   });
 });
