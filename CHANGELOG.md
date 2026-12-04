@@ -7,9 +7,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 
 ### Seguridad
 
-- Los saltos de línea del SMS simulado se eliminan con la forma que reconoce el análisis de CodeQL
-  (`/\n|\r/g`); la versión 1.2.2 ya los neutralizaba, pero CodeQL no detectaba la protección y la alerta
-  seguía abierta.
+- Completa la corrección de la inyección en registros: la versión 1.2.2 saneaba solo el mensaje, pero el
+  celular también viene del evento y sus últimos dígitos quedan visibles al enmascararlo. Ahora se sanea la
+  línea completa, y los saltos de línea se eliminan con la forma que reconoce CodeQL (`/\n|\r/g`).
 
 ## [1.2.2] - 2026-12-03
 

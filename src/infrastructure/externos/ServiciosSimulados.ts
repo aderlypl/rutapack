@@ -60,12 +60,13 @@ export class NotificadorSimulado extends ServicioSimulado implements Notificador
 
   async enviarSms(celular: string, mensaje: string): Promise<void> {
     await this.simularLlamada('Proveedor de SMS');
-    this.mostrar(`[SMS → ${enmascararCelular(celular)}] ${sinCaracteresDeControl(mensaje)}`);
+    // Se sanea la línea completa: el celular y el mensaje vienen del evento.
+    this.mostrar(sinCaracteresDeControl(`[SMS → ${enmascararCelular(celular)}] ${mensaje}`));
   }
 }
 
 /**
- * El mensaje se arma con datos de un evento que puede venir de la cola de mensajes:
+ * El celular y el mensaje vienen de un evento que puede llegar por la cola de mensajes:
  * se reemplazan los saltos de línea y demás caracteres de control para que nadie pueda
  * inyectar líneas falsas en el registro (CWE-117).
  */

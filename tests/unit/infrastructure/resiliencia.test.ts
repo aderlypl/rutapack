@@ -134,4 +134,15 @@ describe('Servicios simulados', () => {
     expect(lineas[0]).not.toMatch(/[\u0000-\u001f\u007f]/);
     expect(lineas[0]).toBe('[SMS → ******321] envío AYA-2026-000001[SMS → 999******] mensaje falso fin [31m');
   });
+
+  it('tampoco permite inyectar líneas con un celular falsificado en el evento', async () => {
+    const lineas: string[] = [];
+    const notificador = new NotificadorSimulado({ probabilidadFalla: 0, latenciaMs: 0 }, (texto) => lineas.push(texto));
+
+    // El celular también viene del evento: sus últimos caracteres quedan visibles al enmascararlo.
+    await notificador.enviarSms('98765\n[X', 'hola');
+
+    expect(lineas).toHaveLength(1);
+    expect(lineas[0]).not.toMatch(/[\u0000-\u001f\u007f]/);
+  });
 });
