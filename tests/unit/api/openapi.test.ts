@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { ZodType } from 'zod';
 import { esquemaEntrega, esquemaLogin, esquemaMovimiento, esquemaRegistrarEnvio } from '../../../src/api/esquemas';
@@ -29,5 +31,13 @@ describe('Ejemplos de la documentación OpenAPI', () => {
 
     expect(ejemplo).toBeDefined();
     expect(esquema.safeParse(ejemplo).error?.issues).toBeUndefined();
+  });
+});
+
+describe('Versión de la documentación OpenAPI', () => {
+  it('coincide con la versión de package.json (Swagger muestra la versión real)', () => {
+    const { version } = JSON.parse(readFileSync(resolve('package.json'), 'utf-8')) as { version: string };
+
+    expect(especificacionOpenApi.info.version).toBe(version);
   });
 });
