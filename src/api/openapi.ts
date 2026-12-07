@@ -27,7 +27,7 @@ export const especificacionOpenApi = {
   openapi: '3.0.3',
   info: {
     title: 'RutaPack API',
-    version: '1.2.3',
+    version: '1.3.2',
     description:
       'Gestión de encomiendas con rastreo. Inicie sesión en /api/auth/login, copie el token y ' +
       'péguelo en "Authorize". Usuarios demo: counter.aya, almacen.aya, counter.lim, almacen.lim, admin ' +

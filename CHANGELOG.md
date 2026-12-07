@@ -3,6 +3,13 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/) y
 [versionado semántico](https://semver.org/lang/es/).
 
+## [1.3.2] - 2026-12-07
+
+### Corregido
+
+- La documentación de Swagger (`/docs` y `/openapi.json`) mostraba la versión 1.2.3 aunque el sistema ya estaba
+  en la 1.3.1. Ahora muestra la versión real y una prueba verifica que coincida con `package.json`.
+
 ## [1.3.1] - 2026-12-04
 
 ### Corregido
